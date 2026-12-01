@@ -21,8 +21,9 @@ type ChatStreamChunk struct {
 	NodeID    string `json:"nodeId,omitempty"`
 	Content   string `json:"content"`
 	Reasoning string `json:"reasoning"`
-	Done      bool   `json:"done"`
-	Error     string `json:"error,omitempty"`
+	Done         bool   `json:"done"`
+	FinishReason string `json:"finishReason,omitempty"`
+	Error        string `json:"error,omitempty"`
 }
 
 // Typed events emitted to the frontend

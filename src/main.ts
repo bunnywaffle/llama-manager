@@ -3774,6 +3774,14 @@ function setupChat() {
         renderSessions();
         renderStage();
         setGeneratingState(false);
+        if (chunk.finishReason === "length") {
+          showToast(
+            "Generation hit the Context Size (-c) or Max Tokens limit. Increase Context Size in Configuration or click Continue.",
+            "warning",
+            "Limit Reached",
+            7000
+          );
+        }
       } else {
         setGeneratingState(false);
       }

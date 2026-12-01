@@ -150,7 +150,7 @@ func getDefaultServerConfig() ServerConfig {
 		Host:             "127.0.0.1",
 		Port:             8080,
 		GPULayers:        99,
-		ContextSize:      4096,
+		ContextSize:      8192,
 		Threads:          6,
 		BatchSize:        512,
 		FlashAttention:   true,
@@ -1410,6 +1410,7 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 
 	reader := bufio.NewReader(resp.Body)
 	totalTokens := 0
+	finishReason := ""
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
@@ -1417,16 +1418,13 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 				break
 			}
 			sm.mu.Lock(); sm.addLogLocked(fmt.Sprintf("[StreamChat] Stream read interrupted after %d tokens: %v", totalTokens, err)); sm.mu.Unlock()
-			if totalTokens == 0 {
-				emitChunk(ChatStreamChunk{
-					SessionID: sessionID,
-					NodeID:    nodeID,
-					Error:     fmt.Sprintf("Stream interrupted: %v", err),
-					Done:      true,
-				})
-				return err
-			}
-			break
+			emitChunk(ChatStreamChunk{
+				SessionID: sessionID,
+				NodeID:    nodeID,
+				Error:     fmt.Sprintf("Stream interrupted after %d tokens: %v", totalTokens, err),
+				Done:      true,
+			})
+			return err
 		}
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, ":") {
@@ -1471,11 +1469,15 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 						Content          string `json:"content"`
 						ReasoningContent string `json:"reasoning_content"`
 					} `json:"message"`
+					FinishReason string `json:"finish_reason"`
 				} `json:"choices"`
 			}
 			if err := json.Unmarshal([]byte(dataJSON), &chunk); err == nil {
 				if len(chunk.Choices) > 0 {
 					choice := chunk.Choices[0]
+					if choice.FinishReason != "" {
+						finishReason = choice.FinishReason
+					}
 					content := choice.Delta.Content
 					if content == "" {
 						content = choice.Delta.Text
@@ -1532,9 +1534,10 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 	}
 
 	emitChunk(ChatStreamChunk{
-		SessionID: sessionID,
-		NodeID:    nodeID,
-		Done:      true,
+		SessionID:    sessionID,
+		NodeID:       nodeID,
+		Done:         true,
+		FinishReason: finishReason,
 	})
 
 	return nil
@@ -1631,6 +1634,7 @@ func (sm *ServerManager) tryStreamContinuation(
 	}
 
 	reader := bufio.NewReader(compResp.Body)
+	contFinishReason := ""
 	for {
 		line, readErr := reader.ReadString('\n')
 		if readErr != nil {
@@ -1649,8 +1653,9 @@ func (sm *ServerManager) tryStreamContinuation(
 				break
 			}
 			var compChunk struct {
-				Content string `json:"content"`
-				Stop    bool   `json:"stop"`
+				Content  string `json:"content"`
+				Stop     bool   `json:"stop"`
+				StopType string `json:"stop_type"`
 			}
 			if err := json.Unmarshal([]byte(dataJSON), &compChunk); err == nil {
 				if compChunk.Content != "" {
@@ -1661,6 +1666,11 @@ func (sm *ServerManager) tryStreamContinuation(
 					})
 				}
 				if compChunk.Stop {
+					if compChunk.StopType == "limit" {
+						contFinishReason = "length"
+					} else {
+						contFinishReason = "stop"
+					}
 					break
 				}
 			}
@@ -1668,9 +1678,10 @@ func (sm *ServerManager) tryStreamContinuation(
 	}
 
 	emitChunk(ChatStreamChunk{
-		SessionID: sessionID,
-		NodeID:    nodeID,
-		Done:      true,
+		SessionID:    sessionID,
+		NodeID:       nodeID,
+		Done:         true,
+		FinishReason: contFinishReason,
 	})
 	return true, nil
 }
