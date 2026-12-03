@@ -237,11 +237,19 @@ marked.use({
         highlighted = escapeHtml(cleanText);
       }
 
-      const displayLang = language || "code";
+      const isHtmlPreviewable =
+        language === "html" ||
+        language === "htm" ||
+        language === "svg" ||
+        (!language && /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(cleanText));
+      const displayLang = language || (isHtmlPreviewable ? "html" : "code");
       const ext = getExtensionForLang(displayLang);
       const defaultFilename = `snippet.${ext}`;
+      const previewBtnHtml = isHtmlPreviewable
+        ? `<button type="button" class="btn-code-preview" title="Toggle live HTML preview"><i data-lucide="eye"></i><span>Preview</span></button>`
+        : "";
 
-      return `<div class="code-block-container" data-lang="${displayLang}"><div class="code-block-header"><span class="code-block-lang">${displayLang}</span><div class="code-block-actions"><button type="button" class="btn-code-copy" title="Copy code snippet"><i data-lucide="copy"></i><span>Copy</span></button><button type="button" class="btn-code-wrap active" title="Toggle line wrapping"><i data-lucide="text-wrap"></i><span>Wrap</span></button><button type="button" class="btn-code-save" data-filename="${defaultFilename}" title="Save code to file"><i data-lucide="download"></i><span>Save</span></button></div></div><pre><code class="hljs ${language ? `language-${language}` : ""}">${highlighted}</code></pre></div>`;
+      return `<div class="code-block-container" data-lang="${displayLang}"><div class="code-block-header"><span class="code-block-lang">${displayLang}</span><div class="code-block-actions">${previewBtnHtml}<button type="button" class="btn-code-copy" title="Copy code snippet"><i data-lucide="copy"></i><span>Copy</span></button><button type="button" class="btn-code-wrap active" title="Toggle line wrapping"><i data-lucide="text-wrap"></i><span>Wrap</span></button><button type="button" class="btn-code-save" data-filename="${defaultFilename}" title="Save code to file"><i data-lucide="download"></i><span>Save</span></button></div></div><pre><code class="hljs ${language ? `language-${language}` : ""}">${highlighted}</code></pre></div>`;
     },
   },
 });
@@ -2917,6 +2925,31 @@ function setupChat() {
           // Fallback to browser blob download
           downloadSnippet(defaultFilename, codeText);
           showToast(`Downloaded ${defaultFilename}`, "success", "Code Saved");
+        }
+      }
+      return;
+    }
+
+    // 2.5 Toggle compact inline HTML preview
+    const previewBtn = target.closest<HTMLButtonElement>(".btn-code-preview");
+    if (previewBtn) {
+      const codeContainer = previewBtn.closest<HTMLElement>(".code-block-container");
+      const codeEl = codeContainer?.querySelector("code");
+      if (codeContainer && codeEl) {
+        const isActive = codeContainer.classList.toggle("preview-active");
+        previewBtn.classList.toggle("active", isActive);
+        const span = previewBtn.querySelector("span");
+        if (span) span.textContent = isActive ? "Code" : "Preview";
+        previewBtn.title = isActive ? "Show source code" : "Toggle live HTML preview";
+        if (isActive) {
+          let iframe = codeContainer.querySelector<HTMLIFrameElement>(".code-html-preview");
+          if (!iframe) {
+            iframe = document.createElement("iframe");
+            iframe.className = "code-html-preview";
+            iframe.setAttribute("sandbox", "allow-scripts");
+            codeContainer.appendChild(iframe);
+          }
+          iframe.srcdoc = codeEl.textContent || "";
         }
       }
       return;
