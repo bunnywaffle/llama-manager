@@ -2857,6 +2857,18 @@ function setupChat() {
   const form = $<HTMLFormElement>("#chat-form");
   const input = $<HTMLTextAreaElement>("#chat-input");
   const container = $("#chat-messages");
+
+  // Listen for auto-height measurements from sandboxed HTML preview iframes
+  window.addEventListener("message", (ev: MessageEvent) => {
+    const data = ev.data;
+    if (!data || data.type !== "llama-preview-resize" || !data.id || typeof data.height !== "number") return;
+    const iframe = container.querySelector<HTMLIFrameElement>(`iframe.code-html-preview[data-preview-id="${data.id}"]`);
+    if (iframe) {
+      const maxH = Math.max(400, Math.floor(window.innerHeight * 0.82));
+      const clamped = Math.min(Math.max(Math.ceil(data.height) + 8, 220), maxH);
+      iframe.style.height = `${clamped}px`;
+    }
+  });
   const threadsContainer = $("#chat-threads-list");
   const personaSelect = $<HTMLSelectElement>("#chat-persona-select");
   const reasoningSelect = $<HTMLSelectElement>("#chat-reasoning-select");
@@ -2942,21 +2954,32 @@ function setupChat() {
     if (previewBtn) {
       const codeContainer = previewBtn.closest<HTMLElement>(".code-block-container");
       const codeEl = codeContainer?.querySelector("code");
+      const wrapper = codeContainer?.closest<HTMLElement>(".chat-entry-wrapper");
       if (codeContainer && codeEl) {
         const isActive = codeContainer.classList.toggle("preview-active");
         previewBtn.classList.toggle("active", isActive);
         const span = previewBtn.querySelector("span");
         if (span) span.textContent = isActive ? "Code" : "Preview";
         previewBtn.title = isActive ? "Show source code" : "Toggle live HTML preview";
+        if (wrapper) {
+          const anyActive = Boolean(wrapper.querySelector(".code-block-container.preview-active"));
+          wrapper.classList.toggle("has-html-preview", anyActive);
+        }
         if (isActive) {
           let iframe = codeContainer.querySelector<HTMLIFrameElement>(".code-html-preview");
           if (!iframe) {
             iframe = document.createElement("iframe");
             iframe.className = "code-html-preview";
             iframe.setAttribute("sandbox", "allow-scripts");
+            iframe.dataset.previewId = `pv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
             codeContainer.appendChild(iframe);
           }
-          iframe.srcdoc = codeEl.textContent || "";
+          const pvId = iframe.dataset.previewId || "";
+          const rawHtml = codeEl.textContent || "";
+          const resizeHelper = `<script>(function(){var id=${JSON.stringify(pvId)};function send(){var h=Math.max(document.documentElement?document.documentElement.scrollHeight:0,document.body?document.body.scrollHeight:0);if(h>0)parent.postMessage({type:"llama-preview-resize",id:id,height:h},"*");}window.addEventListener("load",send);if(typeof ResizeObserver!=="undefined"){new ResizeObserver(send).observe(document.documentElement);}setTimeout(send,60);setTimeout(send,250);})();<\/script>`;
+          iframe.srcdoc = /<\/body>/i.test(rawHtml)
+            ? rawHtml.replace(/<\/body>/i, resizeHelper + "</body>")
+            : rawHtml + resizeHelper;
         }
       }
       return;

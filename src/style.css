@@ -1578,15 +1578,27 @@ table.data-table tr:hover td {
 
 
 /* Compact Inline HTML Preview */
+.chat-entry-wrapper.has-html-preview,
+.chat-entry-wrapper:has(.code-block-container.preview-active) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.chat-entry-wrapper.has-html-preview .chat-entry,
+.chat-entry-wrapper:has(.code-block-container.preview-active) .chat-entry {
+  width: 100%;
+}
+
 .code-html-preview {
   display: none;
   width: 100%;
-  height: 320px;
-  min-height: 140px;
-  max-height: 680px;
+  height: 460px;
+  min-height: 200px;
+  max-height: 85vh;
   border: none;
   background: #ffffff;
   resize: vertical;
+  transition: height 0.15s ease-out;
 }
 
 .code-block-container.preview-active .code-html-preview {
