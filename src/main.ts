@@ -251,6 +251,13 @@ marked.use({
 
       return `<div class="code-block-container" data-lang="${displayLang}"><div class="code-block-header"><span class="code-block-lang">${displayLang}</span><div class="code-block-actions">${previewBtnHtml}<button type="button" class="btn-code-copy" title="Copy code snippet"><i data-lucide="copy"></i><span>Copy</span></button><button type="button" class="btn-code-wrap active" title="Toggle line wrapping"><i data-lucide="text-wrap"></i><span>Wrap</span></button><button type="button" class="btn-code-save" data-filename="${defaultFilename}" title="Save code to file"><i data-lucide="download"></i><span>Save</span></button></div></div><pre><code class="hljs ${language ? `language-${language}` : ""}">${highlighted}</code></pre></div>`;
     },
+    html({ text }) {
+      const trimmed = (text || "").trim();
+      if (/^<br\s*\/?>$/i.test(trimmed) || /^<hr\s*\/?>$/i.test(trimmed)) {
+        return text;
+      }
+      return escapeHtml(text || "");
+    },
   },
 });
 
@@ -3548,6 +3555,7 @@ function setupChat() {
     if (header) header.style.display = "none";
     bubble.style.display = "none";
     metaBar.style.display = "none";
+    wrapper.classList.add("is-editing");
 
     const editForm = document.createElement("form");
     editForm.className = "inline-edit-form";
@@ -3556,10 +3564,11 @@ function setupChat() {
     textarea.className = "inline-edit-textarea";
     textarea.value = node.content;
 
-    textarea.addEventListener("input", () => {
+    const autoResize = () => {
       textarea.style.height = "auto";
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 250)}px`;
-    });
+      textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 110), 420)}px`;
+    };
+    textarea.addEventListener("input", autoResize);
 
     textarea.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key === "Enter" && !e.shiftKey) {
@@ -3577,6 +3586,7 @@ function setupChat() {
     btnCancel.textContent = "Cancel";
     btnCancel.addEventListener("click", () => {
       editForm.remove();
+      wrapper.classList.remove("is-editing");
       if (header) header.style.display = "inline-flex";
       bubble.style.display = "block";
       metaBar.style.display = "flex";
@@ -3598,6 +3608,7 @@ function setupChat() {
       if (!updatedText) return;
 
       editForm.remove();
+      wrapper.classList.remove("is-editing");
       editMessageNode(currentSession, node.id, updatedText, node.images);
       renderSessions();
       renderStage();
@@ -3606,6 +3617,7 @@ function setupChat() {
     });
 
     wrapper.insertBefore(editForm, metaBar);
+    autoResize();
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }

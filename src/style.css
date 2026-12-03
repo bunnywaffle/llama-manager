@@ -1152,6 +1152,8 @@ table.data-table tr:hover td {
 }
 
 .chat-entry {
+  contain: layout style;
+  overflow-wrap: anywhere;
   padding: 10px 14px;
   font-size: 13.5px;
   line-height: 1.55;
@@ -1695,6 +1697,12 @@ table.data-table tr:hover td {
 }
 
 /* Inline Edit Box */
+.chat-entry-wrapper.is-editing {
+  width: 100%;
+  max-width: 85%;
+  align-items: stretch;
+}
+
 .inline-edit-form {
   display: flex;
   flex-direction: column;
@@ -1704,16 +1712,18 @@ table.data-table tr:hover td {
 
 .inline-edit-textarea {
   width: 100%;
-  min-height: 80px;
-  padding: 8px 10px;
+  min-height: 110px;
+  padding: 10px 12px;
   background: var(--bg-input);
   border: 1px solid var(--border-focus);
   border-radius: var(--radius-sm);
   color: var(--text-high);
   font-family: inherit;
   font-size: 13.5px;
+  line-height: 1.5;
   resize: vertical;
   outline: none;
+  box-sizing: border-box;
 }
 
 .inline-edit-actions {
