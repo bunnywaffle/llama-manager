@@ -928,6 +928,7 @@ function collectConfigFromUI(overrideModelPath?: string): ServerConfig {
     microBatchSize: Number($<HTMLInputElement>("#cfg-micro-batch").value || 512),
     cacheTypeK: $<HTMLSelectElement>("#cfg-cache-type-k").value || "f16",
     cacheTypeV: $<HTMLSelectElement>("#cfg-cache-type-v").value || "f16",
+    noKvOffload: $<HTMLInputElement>("#cfg-no-kv-offload")?.checked ?? false,
     mlock: $<HTMLInputElement>("#cfg-mlock").checked,
     noMmap: $<HTMLInputElement>("#cfg-no-mmap").checked,
 
@@ -963,6 +964,7 @@ function collectConfigFromUI(overrideModelPath?: string): ServerConfig {
     reasoningFormat: $<HTMLSelectElement>("#cfg-reasoning-format")?.value || "none",
     reasoningEffort: $<HTMLSelectElement>("#cfg-reasoning-effort")?.value || "default",
     enableJinja: $<HTMLInputElement>("#cfg-enable-jinja")?.checked ?? true,
+    preserveThinking: $<HTMLInputElement>("#cfg-preserve-thinking")?.checked ?? false,
 
     // LoRA Adapters
     loraAdapters: [...activeLoraAdapters],
@@ -1289,6 +1291,10 @@ function applyConfigToUI(cfg: ServerConfig) {
     const el = $<HTMLSelectElement>("#cfg-cache-type-v");
     if (el) el.value = cfg.cacheTypeV;
   }
+  if (cfg.noKvOffload !== undefined) {
+    const el = document.querySelector<HTMLInputElement>("#cfg-no-kv-offload");
+    if (el) el.checked = cfg.noKvOffload;
+  }
   if (cfg.mlock !== undefined) {
     const el = $<HTMLInputElement>("#cfg-mlock");
     if (el) el.checked = cfg.mlock;
@@ -1374,6 +1380,8 @@ function applyConfigToUI(cfg: ServerConfig) {
 
   const rJinja = document.querySelector<HTMLInputElement>("#cfg-enable-jinja");
   if (rJinja && cfg.enableJinja !== undefined) rJinja.checked = cfg.enableJinja;
+  const rPreserve = document.querySelector<HTMLInputElement>("#cfg-preserve-thinking");
+  if (rPreserve && cfg.preserveThinking !== undefined) rPreserve.checked = cfg.preserveThinking;
 
   // LoRA Adapters
   activeLoraAdapters = (cfg.loraAdapters && Array.isArray(cfg.loraAdapters)) ? [...cfg.loraAdapters] : [];

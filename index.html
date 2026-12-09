@@ -702,6 +702,10 @@
                     </div>
                     <div class="adv-checkbox-row">
                       <label class="adv-checkbox">
+                        <input type="checkbox" id="cfg-no-kv-offload" />
+                        <span>Keep KV Cache in RAM (--no-kv-offload)</span>
+                      </label>
+                      <label class="adv-checkbox">
                         <input type="checkbox" id="cfg-mlock" />
                         <span>Lock Memory in RAM (--mlock)</span>
                       </label>
@@ -806,6 +810,12 @@
                         <label class="checkbox-label" for="cfg-enable-jinja">
                           <input type="checkbox" id="cfg-enable-jinja" checked />
                           <span>Jinja Template Engine (--jinja)</span>
+                        </label>
+                      </div>
+                      <div class="form-field checkbox-field" style="margin-bottom: 0; align-self: flex-end;">
+                        <label class="checkbox-label" for="cfg-preserve-thinking" title="Pass preserve_thinking=true in chat_template_kwargs to retain prior thinking traces across multi-turn chats">
+                          <input type="checkbox" id="cfg-preserve-thinking" />
+                          <span>Preserve Thinking (preserve_thinking)</span>
                         </label>
                       </div>
                     </div>

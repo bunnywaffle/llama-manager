@@ -223,6 +223,7 @@ export interface ServerConfig {
   microBatchSize: number;
   cacheTypeK: string;
   cacheTypeV: string;
+  noKvOffload: boolean;
   mlock: boolean;
   noMmap: boolean;
   /** Concurrency & Server */
@@ -252,6 +253,7 @@ export interface ServerConfig {
   reasoningFormat: string;
   reasoningEffort: string;
   enableJinja: boolean;
+  preserveThinking: boolean;
   /** LoRA Adapters */
   loraAdapters: LoraAdapterConfig[];
 }

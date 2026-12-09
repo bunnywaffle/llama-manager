@@ -52,6 +52,7 @@ type ServerConfig struct {
 	MicroBatchSize int    `json:"microBatchSize"`
 	CacheTypeK     string `json:"cacheTypeK"`
 	CacheTypeV     string `json:"cacheTypeV"`
+	NoKVOffload    bool   `json:"noKvOffload"`
 	MLock          bool   `json:"mlock"`
 	NoMMap         bool   `json:"noMmap"`
 
@@ -85,8 +86,9 @@ type ServerConfig struct {
 
 	// Reasoning & Thinking Settings (DeepSeek-R1, QwQ, etc.)
 	ReasoningFormat string `json:"reasoningFormat"`
-	ReasoningEffort string `json:"reasoningEffort"`
-	EnableJinja     bool   `json:"enableJinja"`
+	ReasoningEffort  string `json:"reasoningEffort"`
+	EnableJinja      bool   `json:"enableJinja"`
+	PreserveThinking bool   `json:"preserveThinking"`
 
 	// LoRA Adapters
 	LoraAdapters []LoraAdapterConfig `json:"loraAdapters"`
@@ -422,7 +424,46 @@ func (sm *ServerManager) SaveConfig(cfg ServerConfig) {
 	sm.mu.Unlock()
 }
 
+func isKVOrVRAMAllocError(err error, logs string) bool {
+	combined := strings.ToLower(err.Error() + " " + logs)
+	return strings.Contains(combined, "erroroutofdevicememory") ||
+		strings.Contains(combined, "failed to allocate buffer for kv cache") ||
+		strings.Contains(combined, "failed to allocate vulkan") ||
+		strings.Contains(combined, "cudamalloc failed") ||
+		strings.Contains(combined, "out of memory")
+}
+
 func (sm *ServerManager) Start(cfg ServerConfig) error {
+	err := sm.startOnce(cfg)
+	if err == nil {
+		return nil
+	}
+
+	sm.mu.Lock()
+	logTail := strings.Join(sm.logBuffer, "\n")
+	sm.mu.Unlock()
+
+	// Auto-adapt when GPU VRAM is exhausted allocating KV cache: retry with KV cache in system RAM (--no-kv-offload)
+	if !cfg.NoKVOffload && strings.ToLower(strings.TrimSpace(cfg.ExecutionMode)) != "cpu" && isKVOrVRAMAllocError(err, logTail) {
+		sm.mu.Lock()
+		sm.addLogLocked("[Auto-Adapt] GPU VRAM exhausted allocating KV cache; retrying with KV cache in system RAM (--no-kv-offload)...")
+		sm.mu.Unlock()
+		adaptedCfg := cfg
+		adaptedCfg.NoKVOffload = true
+		if retryErr := sm.startOnce(adaptedCfg); retryErr == nil {
+			return nil
+		} else {
+			return fmt.Errorf("%v (also retried with --no-kv-offload: try lowering Context Size, enabling q8_0 KV Cache, or reducing GPU Layers)", retryErr)
+		}
+	}
+
+	if isKVOrVRAMAllocError(err, logTail) {
+		return fmt.Errorf("%v (GPU VRAM exhausted: try lowering Context Size, enabling q8_0 KV Cache, enabling Keep KV Cache in RAM, or reducing GPU Layers)", err)
+	}
+	return err
+}
+
+func (sm *ServerManager) startOnce(cfg ServerConfig) error {
 	exitChan, healthURL, err := sm.startProcess(cfg)
 	if err != nil {
 		return err
@@ -687,6 +728,9 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	if cfg.CacheTypeV != "" && cfg.CacheTypeV != "f16" {
 		args = append(args, "--cache-type-v", cfg.CacheTypeV)
 	}
+	if cfg.NoKVOffload {
+		args = append(args, "--no-kv-offload")
+	}
 	if cfg.MLock {
 		args = append(args, "--mlock")
 	}
@@ -760,6 +804,9 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	}
 	if cfg.ReasoningEffort != "" && cfg.ReasoningEffort != "default" && cfg.ReasoningEffort != "auto" {
 		args = append(args, "--reasoning-effort", cfg.ReasoningEffort)
+	}
+	if cfg.PreserveThinking {
+		args = append(args, "--chat-template-kwargs", `{"preserve_thinking":true}`)
 	}
 
 	cmd := prepareCmd(exec.Command(serverExe, args...))
@@ -1112,6 +1159,7 @@ func (sm *ServerManager) SendChatMessageWithModel(model string, messages []ChatM
 	running := sm.running
 	defaultEffort := sm.cfg.ReasoningEffort
 	maxPredict := sm.cfg.MaxPredict
+	preserveThinking := sm.cfg.PreserveThinking
 	sm.mu.Unlock()
 
 	if !running {
@@ -1135,13 +1183,20 @@ func (sm *ServerManager) SendChatMessageWithModel(model string, messages []ChatM
 		effort = strings.TrimSpace(defaultEffort)
 	}
 
+	kwargs := map[string]interface{}{}
 	if effort != "" && effort != "default" && effort != "auto" {
 		if effort == "off" || effort == "none" {
-			reqBody["chat_template_kwargs"] = map[string]interface{}{"enable_thinking": false}
+			kwargs["enable_thinking"] = false
 		} else {
 			reqBody["reasoning_effort"] = effort
-			reqBody["chat_template_kwargs"] = map[string]interface{}{"reasoning_effort": effort}
+			kwargs["reasoning_effort"] = effort
 		}
+	}
+	if preserveThinking {
+		kwargs["preserve_thinking"] = true
+	}
+	if len(kwargs) > 0 {
+		reqBody["chat_template_kwargs"] = kwargs
 	}
 
 	jsonData, err := json.Marshal(reqBody)
@@ -1252,6 +1307,7 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 	running := sm.running
 	defaultEffort := sm.cfg.ReasoningEffort
 	maxPredict := sm.cfg.MaxPredict
+	preserveThinking := sm.cfg.PreserveThinking
 	sm.mu.Unlock()
 
 	if !running {
@@ -1287,13 +1343,20 @@ func (sm *ServerManager) StreamChatMessage(win *mygo.Window, sessionID string, n
 		effort = strings.TrimSpace(defaultEffort)
 	}
 
+	kwargs := map[string]interface{}{}
 	if effort != "" && effort != "default" && effort != "auto" {
 		if effort == "off" || effort == "none" {
-			reqBody["chat_template_kwargs"] = map[string]interface{}{"enable_thinking": false}
+			kwargs["enable_thinking"] = false
 		} else {
 			reqBody["reasoning_effort"] = effort
-			reqBody["chat_template_kwargs"] = map[string]interface{}{"reasoning_effort": effort}
+			kwargs["reasoning_effort"] = effort
 		}
+	}
+	if preserveThinking {
+		kwargs["preserve_thinking"] = true
+	}
+	if len(kwargs) > 0 {
+		reqBody["chat_template_kwargs"] = kwargs
 	}
 
 	jsonData, err := json.Marshal(reqBody)
