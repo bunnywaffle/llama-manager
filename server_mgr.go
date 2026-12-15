@@ -176,7 +176,7 @@ func getDefaultServerConfig() ServerConfig {
 		MicroBatchSize:   512,
 		CacheTypeK:       "f16",
 		CacheTypeV:       "f16",
-		MoeMode:          "auto",
+		MoeMode:          "default",
 		ParallelSlots:    1,
 		ContBatching:     true,
 		RoPEScaling:      "none",
@@ -459,6 +459,39 @@ func (sm *ServerManager) serverSupportsFlag(serverExe string, flag string) bool 
 	return strings.Contains(helpText, flag)
 }
 
+// BackendCapabilities reports which optional/recent CLI flags the active llama-server binary supports.
+type BackendCapabilities struct {
+	Installed         bool `json:"installed"`
+	CpuMoe            bool `json:"cpuMoe"`
+	NCpuMoe           bool `json:"nCpuMoe"`
+	MoeCacheMib       bool `json:"moeCacheMib"`
+	MoeCacheCpuShare  bool `json:"moeCacheCpuShare"`
+	NoKvOffload       bool `json:"noKvOffload"`
+	ReasoningPreserve bool `json:"reasoningPreserve"`
+}
+
+// GetBackendCapabilities inspects the active llama-server --help output (cached) to dynamically detect supported flags.
+func (sm *ServerManager) GetBackendCapabilities() BackendCapabilities {
+	sm.mu.Lock()
+	binDir := sm.binDir
+	sm.mu.Unlock()
+
+	serverExe := filepath.Join(binDir, getServerExeName())
+	if _, err := os.Stat(serverExe); err != nil {
+		return BackendCapabilities{Installed: false}
+	}
+
+	return BackendCapabilities{
+		Installed:         true,
+		CpuMoe:            sm.serverSupportsFlag(serverExe, "--cpu-moe"),
+		NCpuMoe:           sm.serverSupportsFlag(serverExe, "--n-cpu-moe"),
+		MoeCacheMib:       sm.serverSupportsFlag(serverExe, "--moe-cache-mib"),
+		MoeCacheCpuShare:  sm.serverSupportsFlag(serverExe, "--moe-cache-cpu-share"),
+		NoKvOffload:       sm.serverSupportsFlag(serverExe, "--no-kv-offload"),
+		ReasoningPreserve: sm.serverSupportsFlag(serverExe, "--reasoning-preserve"),
+	}
+}
+
 func isKVOrVRAMAllocError(err error, logs string) bool {
 	combined := strings.ToLower(err.Error() + " " + logs)
 	return strings.Contains(combined, "erroroutofdevicememory") ||
@@ -483,9 +516,6 @@ func (sm *ServerManager) Start(cfg ServerConfig) error {
 	// 2) Otherwise (or if still OOM), retry with KV cache in system RAM (--no-kv-offload).
 	isCPU := strings.ToLower(strings.TrimSpace(cfg.ExecutionMode)) == "cpu"
 	moeMode := strings.ToLower(strings.TrimSpace(cfg.MoeMode))
-	if moeMode == "" {
-		moeMode = "auto"
-	}
 	if !isCPU && isKVOrVRAMAllocError(err, logTail) {
 		if moeMode == "auto" && cfg.ModelPath != "" {
 			if params, pErr := ExtractModelParameters(cfg.ModelPath); pErr == nil && params.IsMoE {

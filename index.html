@@ -716,30 +716,37 @@
                     </div>
                   </div>
 
-                  <!-- Section 2.5: MoE Expert Streaming & Offload -->
-                  <div>
-                    <div class="adv-section-title">Mixture of Experts (MoE) Streaming &amp; Offload</div>
-                    <div class="adv-grid">
-                      <div class="form-field" style="margin-bottom: 0;">
+                  <!-- Section 2.5: MoE Expert Streaming & Offload (Dynamic based on backend capabilities) -->
+                  <div id="section-moe-streaming">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                      <div class="adv-section-title" style="margin-bottom: 0;">Mixture of Experts (MoE) Streaming &amp; Cache</div>
+                      <span id="moe-caps-badge" style="font-size: 11px; color: var(--text-low);">Checking backend...</span>
+                    </div>
+                    <div id="moe-unsupported-note" style="display: none; font-size: 11.5px; color: var(--text-low); padding: 6px 10px; border-radius: var(--radius-xs); background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle);">
+                      Active llama.cpp backend does not expose MoE Cache/Streaming flags. Update llama.cpp in Releases to unlock them.
+                    </div>
+                    <div class="adv-grid" id="moe-controls-grid">
+                      <div class="form-field" id="field-moe-mode" style="margin-bottom: 0;">
                         <label class="form-label">MoE Offload Mode</label>
-                        <select class="form-select" id="cfg-moe-mode" title="Auto automatically enables --cpu-moe on MoE models when GPU VRAM is exceeded">
-                          <option value="auto" selected>Auto (On VRAM OOM)</option>
+                        <select class="form-select" id="cfg-moe-mode" title="Default uses llama.cpp built-in behavior without forcing extra flags">
+                          <option value="default" selected>Default (llama.cpp default)</option>
+                          <option value="auto">Auto (Enable --cpu-moe on VRAM OOM)</option>
                           <option value="cpu-moe">All Experts in RAM (--cpu-moe)</option>
                           <option value="n-cpu-moe">First N Layers (--n-cpu-moe)</option>
-                          <option value="none">Disabled (All on GPU)</option>
+                          <option value="none">Disabled (No MoE offload)</option>
                         </select>
                       </div>
-                      <div class="form-field" style="margin-bottom: 0;">
+                      <div class="form-field" id="field-moe-cpu-layers" style="margin-bottom: 0;">
                         <label class="form-label">CPU MoE Layers (--n-cpu-moe)</label>
-                        <input type="number" class="form-input" id="cfg-moe-cpu-layers" min="0" value="0" title="Used when MoE Mode is First N Layers" />
+                        <input type="number" class="form-input" id="cfg-moe-cpu-layers" min="0" value="0" title="0 = llama.cpp default" />
                       </div>
-                      <div class="form-field" style="margin-bottom: 0;">
+                      <div class="form-field" id="field-moe-cache-mib" style="margin-bottom: 0;">
                         <label class="form-label">VRAM MoE Cache MiB (--moe-cache-mib)</label>
                         <input type="number" class="form-input" id="cfg-moe-cache-mib" min="0" step="256" value="0" title="0 = llama.cpp default" />
                       </div>
-                      <div class="form-field" style="margin-bottom: 0;">
+                      <div class="form-field" id="field-moe-cache-cpu-share" style="margin-bottom: 0;">
                         <label class="form-label">Cache Miss CPU Share (--moe-cache-cpu-share)</label>
-                        <input type="number" class="form-input" id="cfg-moe-cache-cpu-share" min="0" max="1" step="0.05" value="0" title="Fraction (0.0 - 1.0) of MoE cache misses computed on CPU instead of uploaded over PCIe" />
+                        <input type="number" class="form-input" id="cfg-moe-cache-cpu-share" min="0" max="1" step="0.05" value="0" title="0 = llama.cpp default (0.0 - 1.0)" />
                       </div>
                     </div>
                   </div>

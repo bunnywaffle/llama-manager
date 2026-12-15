@@ -797,6 +797,11 @@ func (s *LlamaService) SetRuntimeLoraAdapters(adapters []RuntimeLoraInfo) error 
 	return s.serverMgr.SetRuntimeLoraAdapters(adapters)
 }
 
+// GetBackendCapabilities returns CLI flags supported by the active llama-server binary.
+func (s *LlamaService) GetBackendCapabilities() BackendCapabilities {
+	return s.serverMgr.GetBackendCapabilities()
+}
+
 func migrateDirContents(srcDir, dstDir string) {
 	if srcDir == "" || dstDir == "" || srcDir == dstDir {
 		return

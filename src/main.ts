@@ -459,6 +459,7 @@ async function init() {
     loadLogs(),
     loadSettings(),
     renderInstalledVersions(),
+    refreshBackendCapabilities(),
   ]);
 
   renderIcons();
@@ -931,7 +932,7 @@ function collectConfigFromUI(overrideModelPath?: string): ServerConfig {
     noKvOffload: $<HTMLInputElement>("#cfg-no-kv-offload")?.checked ?? false,
     mlock: $<HTMLInputElement>("#cfg-mlock").checked,
     noMmap: $<HTMLInputElement>("#cfg-no-mmap").checked,
-    moeMode: $<HTMLSelectElement>("#cfg-moe-mode")?.value || "auto",
+    moeMode: $<HTMLSelectElement>("#cfg-moe-mode")?.value || "default",
     moeCpuLayers: Number($<HTMLInputElement>("#cfg-moe-cpu-layers")?.value || 0),
     moeCacheMib: Number($<HTMLInputElement>("#cfg-moe-cache-mib")?.value || 0),
     moeCacheCpuShare: Number($<HTMLInputElement>("#cfg-moe-cache-cpu-share")?.value || 0),
@@ -1308,7 +1309,7 @@ function applyConfigToUI(cfg: ServerConfig) {
     if (el) el.checked = cfg.noMmap;
   }
   const moeModeEl = document.querySelector<HTMLSelectElement>("#cfg-moe-mode");
-  if (moeModeEl) moeModeEl.value = cfg.moeMode || "auto";
+  if (moeModeEl) moeModeEl.value = cfg.moeMode || "default";
   const moeLayersEl = document.querySelector<HTMLInputElement>("#cfg-moe-cpu-layers");
   if (moeLayersEl && cfg.moeCpuLayers !== undefined) moeLayersEl.value = String(cfg.moeCpuLayers);
   const moeCacheEl = document.querySelector<HTMLInputElement>("#cfg-moe-cache-mib");
@@ -2094,7 +2095,63 @@ function setupActions() {
 
 let cachedInstalledVersions: InstalledVersionInfo[] = [];
 
+async function refreshBackendCapabilities() {
+  const badge = document.querySelector<HTMLElement>("#moe-caps-badge");
+  const grid = document.querySelector<HTMLElement>("#moe-controls-grid");
+  const unsupportedNote = document.querySelector<HTMLElement>("#moe-unsupported-note");
+  const fieldMode = document.querySelector<HTMLElement>("#field-moe-mode");
+  const fieldLayers = document.querySelector<HTMLElement>("#field-moe-cpu-layers");
+  const fieldCacheMib = document.querySelector<HTMLElement>("#field-moe-cache-mib");
+  const fieldCpuShare = document.querySelector<HTMLElement>("#field-moe-cache-cpu-share");
+
+  try {
+    const caps = await LlamaService.getBackendCapabilities();
+    const anyMoe = caps.cpuMoe || caps.nCpuMoe || caps.moeCacheMib || caps.moeCacheCpuShare;
+
+    if (!caps.installed) {
+      if (badge) {
+        badge.textContent = "Backend not installed";
+        badge.style.color = "var(--text-low)";
+      }
+      if (grid) grid.style.display = "none";
+      if (unsupportedNote) unsupportedNote.style.display = "none";
+      return;
+    }
+
+    if (!anyMoe) {
+      if (badge) {
+        badge.textContent = "Not supported in current backend";
+        badge.style.color = "var(--text-low)";
+      }
+      if (grid) grid.style.display = "none";
+      if (unsupportedNote) unsupportedNote.style.display = "block";
+      return;
+    }
+
+    const supportedFlags: string[] = [];
+    if (caps.cpuMoe) supportedFlags.push("--cpu-moe");
+    if (caps.nCpuMoe) supportedFlags.push("--n-cpu-moe");
+    if (caps.moeCacheMib) supportedFlags.push("--moe-cache-mib");
+    if (caps.moeCacheCpuShare) supportedFlags.push("--moe-cache-cpu-share");
+
+    if (badge) {
+      badge.textContent = `Supported (${supportedFlags.join(", ")})`;
+      badge.style.color = "#10b981";
+    }
+    if (unsupportedNote) unsupportedNote.style.display = "none";
+    if (grid) grid.style.display = "";
+
+    if (fieldMode) fieldMode.style.display = (caps.cpuMoe || caps.nCpuMoe) ? "" : "none";
+    if (fieldLayers) fieldLayers.style.display = caps.nCpuMoe ? "" : "none";
+    if (fieldCacheMib) fieldCacheMib.style.display = caps.moeCacheMib ? "" : "none";
+    if (fieldCpuShare) fieldCpuShare.style.display = caps.moeCacheCpuShare ? "" : "none";
+  } catch {
+    // Ignore capability probe errors
+  }
+}
+
 async function renderInstalledVersions() {
+  void refreshBackendCapabilities();
   const container = document.querySelector<HTMLElement>("#installed-versions-list");
   if (!container) return;
 

@@ -13,6 +13,17 @@ export interface AppSettings {
   defaultModel: string;
 }
 
+/** BackendCapabilities reports which optional/recent CLI flags the active llama-server binary supports. */
+export interface BackendCapabilities {
+  installed: boolean;
+  cpuMoe: boolean;
+  nCpuMoe: boolean;
+  moeCacheMib: boolean;
+  moeCacheCpuShare: boolean;
+  noKvOffload: boolean;
+  reasoningPreserve: boolean;
+}
+
 /** BackendStatus holds information about the currently installed llama.cpp backend. */
 export interface BackendStatus {
   installed: boolean;
@@ -341,6 +352,10 @@ export const LlamaService = {
   /** FetchHFRepo queries Hugging Face API to list .gguf files in a repository. */
   fetchHFRepo(repoID: string): Promise<HuggingFaceFile[]> {
     return call("LlamaService.FetchHFRepo", repoID);
+  },
+  /** GetBackendCapabilities returns CLI flags supported by the active llama-server binary. */
+  getBackendCapabilities(): Promise<BackendCapabilities> {
+    return call("LlamaService.GetBackendCapabilities");
   },
   /** GetHardware returns CPU and detected GPU details. */
   getHardware(): Promise<HardwareInfo> {
