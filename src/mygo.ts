@@ -235,6 +235,8 @@ export interface ServerConfig {
   moeCpuLayers: number;
   /** --moe-cache-mib N */
   moeCacheMib: number;
+  /** --moe-cache-cpu-share F (0.0 - 1.0) */
+  moeCacheCpuShare: number;
   /** Concurrency & Server */
   parallelSlots: number;
   contBatching: boolean;

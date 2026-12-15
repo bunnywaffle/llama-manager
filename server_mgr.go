@@ -59,7 +59,8 @@ type ServerConfig struct {
 	// Mixture of Experts (MoE) Streaming & Offloading
 	MoeMode      string `json:"moeMode"`      // "auto", "cpu-moe", "n-cpu-moe", "none"
 	MoeCpuLayers int    `json:"moeCpuLayers"` // --n-cpu-moe N
-	MoeCacheMiB  int    `json:"moeCacheMib"`  // --moe-cache-mib N
+	MoeCacheMiB      int     `json:"moeCacheMib"`      // --moe-cache-mib N
+	MoeCacheCpuShare float64 `json:"moeCacheCpuShare"` // --moe-cache-cpu-share F (0.0 - 1.0)
 
 	// Concurrency & Server
 	ParallelSlots int  `json:"parallelSlots"`
@@ -818,6 +819,9 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 		}
 		if cfg.MoeCacheMiB > 0 && sm.serverSupportsFlag(serverExe, "--moe-cache-mib") {
 			args = append(args, "--moe-cache-mib", strconv.Itoa(cfg.MoeCacheMiB))
+		}
+		if cfg.MoeCacheCpuShare > 0 && sm.serverSupportsFlag(serverExe, "--moe-cache-cpu-share") {
+			args = append(args, "--moe-cache-cpu-share", strconv.FormatFloat(cfg.MoeCacheCpuShare, 'f', 2, 64))
 		}
 	}
 

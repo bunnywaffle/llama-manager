@@ -934,6 +934,7 @@ function collectConfigFromUI(overrideModelPath?: string): ServerConfig {
     moeMode: $<HTMLSelectElement>("#cfg-moe-mode")?.value || "auto",
     moeCpuLayers: Number($<HTMLInputElement>("#cfg-moe-cpu-layers")?.value || 0),
     moeCacheMib: Number($<HTMLInputElement>("#cfg-moe-cache-mib")?.value || 0),
+    moeCacheCpuShare: Number($<HTMLInputElement>("#cfg-moe-cache-cpu-share")?.value || 0),
 
     // Concurrency & Server
     parallelSlots: Number($<HTMLInputElement>("#cfg-parallel-slots").value || 1),
@@ -1312,6 +1313,8 @@ function applyConfigToUI(cfg: ServerConfig) {
   if (moeLayersEl && cfg.moeCpuLayers !== undefined) moeLayersEl.value = String(cfg.moeCpuLayers);
   const moeCacheEl = document.querySelector<HTMLInputElement>("#cfg-moe-cache-mib");
   if (moeCacheEl && cfg.moeCacheMib !== undefined) moeCacheEl.value = String(cfg.moeCacheMib);
+  const moeShareEl = document.querySelector<HTMLInputElement>("#cfg-moe-cache-cpu-share");
+  if (moeShareEl && cfg.moeCacheCpuShare !== undefined) moeShareEl.value = String(cfg.moeCacheCpuShare);
 
   // Concurrency & Server
   if (cfg.parallelSlots !== undefined) {

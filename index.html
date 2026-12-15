@@ -737,6 +737,10 @@
                         <label class="form-label">VRAM MoE Cache MiB (--moe-cache-mib)</label>
                         <input type="number" class="form-input" id="cfg-moe-cache-mib" min="0" step="256" value="0" title="0 = llama.cpp default" />
                       </div>
+                      <div class="form-field" style="margin-bottom: 0;">
+                        <label class="form-label">Cache Miss CPU Share (--moe-cache-cpu-share)</label>
+                        <input type="number" class="form-input" id="cfg-moe-cache-cpu-share" min="0" max="1" step="0.05" value="0" title="Fraction (0.0 - 1.0) of MoE cache misses computed on CPU instead of uploaded over PCIe" />
+                      </div>
                     </div>
                   </div>
 
