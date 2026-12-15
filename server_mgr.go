@@ -56,6 +56,11 @@ type ServerConfig struct {
 	MLock          bool   `json:"mlock"`
 	NoMMap         bool   `json:"noMmap"`
 
+	// Mixture of Experts (MoE) Streaming & Offloading
+	MoeMode      string `json:"moeMode"`      // "auto", "cpu-moe", "n-cpu-moe", "none"
+	MoeCpuLayers int    `json:"moeCpuLayers"` // --n-cpu-moe N
+	MoeCacheMiB  int    `json:"moeCacheMib"`  // --moe-cache-mib N
+
 	// Concurrency & Server
 	ParallelSlots int  `json:"parallelSlots"`
 	ContBatching  bool `json:"contBatching"`
@@ -144,6 +149,8 @@ type ServerManager struct {
 	lastError      string
 	streamMu       sync.Mutex
 	streamCancels  map[string]context.CancelFunc
+	helpFlagsMu    sync.Mutex
+	helpFlagsCache map[string]string
 }
 
 func getDefaultServerConfig() ServerConfig {
@@ -168,6 +175,7 @@ func getDefaultServerConfig() ServerConfig {
 		MicroBatchSize:   512,
 		CacheTypeK:       "f16",
 		CacheTypeV:       "f16",
+		MoeMode:          "auto",
 		ParallelSlots:    1,
 		ContBatching:     true,
 		RoPEScaling:      "none",
@@ -424,6 +432,32 @@ func (sm *ServerManager) SaveConfig(cfg ServerConfig) {
 	sm.mu.Unlock()
 }
 
+// serverSupportsFlag checks (with caching) whether the installed llama-server binary supports a given CLI flag.
+func (sm *ServerManager) serverSupportsFlag(serverExe string, flag string) bool {
+	if serverExe == "" || flag == "" {
+		return false
+	}
+	sm.helpFlagsMu.Lock()
+	if sm.helpFlagsCache == nil {
+		sm.helpFlagsCache = make(map[string]string)
+	}
+	helpText, cached := sm.helpFlagsCache[serverExe]
+	sm.helpFlagsMu.Unlock()
+
+	if !cached {
+		cmd := prepareCmd(exec.Command(serverExe, "--help"))
+		cmd.Dir = filepath.Dir(serverExe)
+		out, _ := cmd.CombinedOutput()
+		helpText = string(out)
+		if helpText != "" {
+			sm.helpFlagsMu.Lock()
+			sm.helpFlagsCache[serverExe] = helpText
+			sm.helpFlagsMu.Unlock()
+		}
+	}
+	return strings.Contains(helpText, flag)
+}
+
 func isKVOrVRAMAllocError(err error, logs string) bool {
 	combined := strings.ToLower(err.Error() + " " + logs)
 	return strings.Contains(combined, "erroroutofdevicememory") ||
@@ -443,17 +477,41 @@ func (sm *ServerManager) Start(cfg ServerConfig) error {
 	logTail := strings.Join(sm.logBuffer, "\n")
 	sm.mu.Unlock()
 
-	// Auto-adapt when GPU VRAM is exhausted allocating KV cache: retry with KV cache in system RAM (--no-kv-offload)
-	if !cfg.NoKVOffload && strings.ToLower(strings.TrimSpace(cfg.ExecutionMode)) != "cpu" && isKVOrVRAMAllocError(err, logTail) {
-		sm.mu.Lock()
-		sm.addLogLocked("[Auto-Adapt] GPU VRAM exhausted allocating KV cache; retrying with KV cache in system RAM (--no-kv-offload)...")
-		sm.mu.Unlock()
-		adaptedCfg := cfg
-		adaptedCfg.NoKVOffload = true
-		if retryErr := sm.startOnce(adaptedCfg); retryErr == nil {
-			return nil
-		} else {
-			return fmt.Errorf("%v (also retried with --no-kv-offload: try lowering Context Size, enabling q8_0 KV Cache, or reducing GPU Layers)", retryErr)
+	// Auto-adapt on GPU VRAM OOM:
+	// 1) For MoE models in Auto mode, try offloading/streaming routed experts via --cpu-moe if supported by the installed llama-server.
+	// 2) Otherwise (or if still OOM), retry with KV cache in system RAM (--no-kv-offload).
+	isCPU := strings.ToLower(strings.TrimSpace(cfg.ExecutionMode)) == "cpu"
+	moeMode := strings.ToLower(strings.TrimSpace(cfg.MoeMode))
+	if moeMode == "" {
+		moeMode = "auto"
+	}
+	if !isCPU && isKVOrVRAMAllocError(err, logTail) {
+		if moeMode == "auto" && cfg.ModelPath != "" {
+			if params, pErr := ExtractModelParameters(cfg.ModelPath); pErr == nil && params.IsMoE {
+				serverExe := filepath.Join(sm.binDir, getServerExeName())
+				if sm.serverSupportsFlag(serverExe, "--cpu-moe") {
+					sm.mu.Lock()
+					sm.addLogLocked("[Auto-Adapt] MoE model exceeded GPU VRAM; retrying with MoE expert streaming/offload (--cpu-moe)...")
+					sm.mu.Unlock()
+					adaptedMoE := cfg
+					adaptedMoE.MoeMode = "cpu-moe"
+					if retryErr := sm.startOnce(adaptedMoE); retryErr == nil {
+						return nil
+					}
+				}
+			}
+		}
+		if !cfg.NoKVOffload {
+			sm.mu.Lock()
+			sm.addLogLocked("[Auto-Adapt] GPU VRAM exhausted allocating KV cache; retrying with KV cache in system RAM (--no-kv-offload)...")
+			sm.mu.Unlock()
+			adaptedCfg := cfg
+			adaptedCfg.NoKVOffload = true
+			if retryErr := sm.startOnce(adaptedCfg); retryErr == nil {
+				return nil
+			} else {
+				return fmt.Errorf("%v (also retried with --no-kv-offload: try lowering Context Size, enabling q8_0 KV Cache, or reducing GPU Layers)", retryErr)
+			}
 		}
 	}
 
@@ -736,6 +794,31 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	}
 	if cfg.NoMMap {
 		args = append(args, "--no-mmap")
+	}
+
+	// Mixture of Experts (MoE) Streaming & Offloading (only pass flags supported by the installed llama-server)
+	if !isCPUOnly {
+		moeMode := strings.ToLower(strings.TrimSpace(cfg.MoeMode))
+		if moeMode == "cpu-moe" {
+			if sm.serverSupportsFlag(serverExe, "--cpu-moe") {
+				args = append(args, "--cpu-moe")
+			} else {
+				sm.mu.Lock()
+				sm.addLogLocked("[Warning] Installed llama-server does not support --cpu-moe; update llama.cpp backend in Releases to use MoE streaming/offloading.")
+				sm.mu.Unlock()
+			}
+		} else if moeMode == "n-cpu-moe" && cfg.MoeCpuLayers > 0 {
+			if sm.serverSupportsFlag(serverExe, "--n-cpu-moe") {
+				args = append(args, "--n-cpu-moe", strconv.Itoa(cfg.MoeCpuLayers))
+			} else {
+				sm.mu.Lock()
+				sm.addLogLocked("[Warning] Installed llama-server does not support --n-cpu-moe; update llama.cpp backend in Releases to use MoE streaming/offloading.")
+				sm.mu.Unlock()
+			}
+		}
+		if cfg.MoeCacheMiB > 0 && sm.serverSupportsFlag(serverExe, "--moe-cache-mib") {
+			args = append(args, "--moe-cache-mib", strconv.Itoa(cfg.MoeCacheMiB))
+		}
 	}
 
 	// Concurrency & Server

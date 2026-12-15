@@ -716,6 +716,30 @@
                     </div>
                   </div>
 
+                  <!-- Section 2.5: MoE Expert Streaming & Offload -->
+                  <div>
+                    <div class="adv-section-title">Mixture of Experts (MoE) Streaming &amp; Offload</div>
+                    <div class="adv-grid">
+                      <div class="form-field" style="margin-bottom: 0;">
+                        <label class="form-label">MoE Offload Mode</label>
+                        <select class="form-select" id="cfg-moe-mode" title="Auto automatically enables --cpu-moe on MoE models when GPU VRAM is exceeded">
+                          <option value="auto" selected>Auto (On VRAM OOM)</option>
+                          <option value="cpu-moe">All Experts in RAM (--cpu-moe)</option>
+                          <option value="n-cpu-moe">First N Layers (--n-cpu-moe)</option>
+                          <option value="none">Disabled (All on GPU)</option>
+                        </select>
+                      </div>
+                      <div class="form-field" style="margin-bottom: 0;">
+                        <label class="form-label">CPU MoE Layers (--n-cpu-moe)</label>
+                        <input type="number" class="form-input" id="cfg-moe-cpu-layers" min="0" value="0" title="Used when MoE Mode is First N Layers" />
+                      </div>
+                      <div class="form-field" style="margin-bottom: 0;">
+                        <label class="form-label">VRAM MoE Cache MiB (--moe-cache-mib)</label>
+                        <input type="number" class="form-input" id="cfg-moe-cache-mib" min="0" step="256" value="0" title="0 = llama.cpp default" />
+                      </div>
+                    </div>
+                  </div>
+
                   <!-- Section 3: Concurrency & Engine -->
                   <div>
                     <div class="adv-section-title">Concurrency & Server Engine</div>

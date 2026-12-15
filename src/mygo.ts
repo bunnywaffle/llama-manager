@@ -71,6 +71,9 @@ export interface DetectedModelParams {
   hasThinking: boolean;
   reasoningFormat: string;
   enableJinja: boolean;
+  isMoe: boolean;
+  expertCount?: number;
+  expertUsedCount?: number;
   hasMtp: boolean;
   mtpLayers?: number;
   draftSpecType?: string;
@@ -226,6 +229,12 @@ export interface ServerConfig {
   noKvOffload: boolean;
   mlock: boolean;
   noMmap: boolean;
+  /** Mixture of Experts (MoE) Streaming & Offloading */
+  moeMode: string;
+  /** --n-cpu-moe N */
+  moeCpuLayers: number;
+  /** --moe-cache-mib N */
+  moeCacheMib: number;
   /** Concurrency & Server */
   parallelSlots: number;
   contBatching: boolean;

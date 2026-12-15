@@ -931,6 +931,9 @@ function collectConfigFromUI(overrideModelPath?: string): ServerConfig {
     noKvOffload: $<HTMLInputElement>("#cfg-no-kv-offload")?.checked ?? false,
     mlock: $<HTMLInputElement>("#cfg-mlock").checked,
     noMmap: $<HTMLInputElement>("#cfg-no-mmap").checked,
+    moeMode: $<HTMLSelectElement>("#cfg-moe-mode")?.value || "auto",
+    moeCpuLayers: Number($<HTMLInputElement>("#cfg-moe-cpu-layers")?.value || 0),
+    moeCacheMib: Number($<HTMLInputElement>("#cfg-moe-cache-mib")?.value || 0),
 
     // Concurrency & Server
     parallelSlots: Number($<HTMLInputElement>("#cfg-parallel-slots").value || 1),
@@ -1303,6 +1306,12 @@ function applyConfigToUI(cfg: ServerConfig) {
     const el = $<HTMLInputElement>("#cfg-no-mmap");
     if (el) el.checked = cfg.noMmap;
   }
+  const moeModeEl = document.querySelector<HTMLSelectElement>("#cfg-moe-mode");
+  if (moeModeEl) moeModeEl.value = cfg.moeMode || "auto";
+  const moeLayersEl = document.querySelector<HTMLInputElement>("#cfg-moe-cpu-layers");
+  if (moeLayersEl && cfg.moeCpuLayers !== undefined) moeLayersEl.value = String(cfg.moeCpuLayers);
+  const moeCacheEl = document.querySelector<HTMLInputElement>("#cfg-moe-cache-mib");
+  if (moeCacheEl && cfg.moeCacheMib !== undefined) moeCacheEl.value = String(cfg.moeCacheMib);
 
   // Concurrency & Server
   if (cfg.parallelSlots !== undefined) {

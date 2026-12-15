@@ -29,6 +29,9 @@ type DetectedModelParams struct {
 	HasThinking        bool     `json:"hasThinking"`
 	ReasoningFormat    string   `json:"reasoningFormat"`
 	EnableJinja        bool     `json:"enableJinja"`
+	IsMoE              bool     `json:"isMoe"`
+	ExpertCount        int      `json:"expertCount,omitempty"`
+	ExpertUsedCount    int      `json:"expertUsedCount,omitempty"`
 	HasMTP             bool     `json:"hasMtp"`
 	MTPLayers          int      `json:"mtpLayers,omitempty"`
 	DraftSpecType      string   `json:"draftSpecType,omitempty"`
@@ -421,6 +424,38 @@ func ExtractModelParameters(filePath string) (*DetectedModelParams, error) {
 		params.EnableJinja = true
 	}
 
+	// Auto-detect Mixture of Experts (MoE) architecture
+	expertCount, _ := getMetaInt(meta,
+		arch+".expert_count",
+		"general.expert_count",
+	)
+	if expertCount <= 0 {
+		for k := range meta {
+			if strings.HasSuffix(strings.ToLower(k), ".expert_count") {
+				if v, ok := getMetaInt(meta, k); ok && v > 0 {
+					expertCount = v
+					break
+				}
+			}
+		}
+	}
+	if expertCount > 0 {
+		params.IsMoE = true
+		params.ExpertCount = expertCount
+		expertUsed, _ := getMetaInt(meta, arch+".expert_used_count", "general.expert_used_count")
+		if expertUsed <= 0 {
+			for k := range meta {
+				if strings.HasSuffix(strings.ToLower(k), ".expert_used_count") {
+					if v, ok := getMetaInt(meta, k); ok && v > 0 {
+						expertUsed = v
+						break
+					}
+				}
+			}
+		}
+		params.ExpertUsedCount = expertUsed
+	}
+
 	// Auto-detect built-in Multi-Token Prediction (MTP / NextN) heads
 	mtpLayers, _ := getMetaInt(meta,
 		arch+".nextn_predict_layers",
@@ -480,6 +515,13 @@ func ExtractModelParameters(filePath string) (*DetectedModelParams, error) {
 	}
 	if params.HasThinking {
 		summaryParts = append(summaryParts, "reasoning/thinking enabled")
+	}
+	if params.IsMoE {
+		if params.ExpertUsedCount > 0 {
+			summaryParts = append(summaryParts, fmt.Sprintf("MoE (%d experts, %d active)", params.ExpertCount, params.ExpertUsedCount))
+		} else {
+			summaryParts = append(summaryParts, fmt.Sprintf("MoE (%d experts)", params.ExpertCount))
+		}
 	}
 	if params.HasMTP {
 		summaryParts = append(summaryParts, fmt.Sprintf("MTP (%d layer) auto-enabled", params.MTPLayers))
