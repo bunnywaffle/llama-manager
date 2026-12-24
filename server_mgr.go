@@ -470,6 +470,47 @@ type BackendCapabilities struct {
 	ReasoningPreserve bool `json:"reasoningPreserve"`
 }
 
+// GetRouterModels queries the running llama-server /v1/models endpoint to get exact model IDs in Router Mode.
+func (sm *ServerManager) GetRouterModels() ([]string, error) {
+	sm.mu.Lock()
+	host := sm.cfg.Host
+	port := sm.cfg.Port
+	running := sm.running
+	sm.mu.Unlock()
+
+	if !running {
+		return nil, fmt.Errorf("server is not running")
+	}
+	targetHost := host
+	if targetHost == "" || targetHost == "0.0.0.0" {
+		targetHost = "127.0.0.1"
+	}
+	client := http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(fmt.Sprintf("http://%s:%d/v1/models", targetHost, port))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var payload struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(payload.Data))
+	for _, item := range payload.Data {
+		if item.ID != "" {
+			ids = append(ids, item.ID)
+		}
+	}
+	return ids, nil
+}
+
 // GetBackendCapabilities inspects the active llama-server --help output (cached) to dynamically detect supported flags.
 func (sm *ServerManager) GetBackendCapabilities() BackendCapabilities {
 	sm.mu.Lock()
@@ -602,7 +643,7 @@ func (sm *ServerManager) startOnce(cfg ServerConfig) error {
 		}
 	}
 
-	if startedSuccessfully {
+	if startedSuccessfully && !cfg.RouterMode {
 		go func() {
 			time.Sleep(300 * time.Millisecond)
 			sm.syncStartupLoraScales(cfg)
@@ -723,42 +764,42 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	}
 
 	if cfg.RouterMode {
-		args = append(args, "--models-path", cfg.ModelsDir)
-		if cfg.ModelPath != "" {
-			args = append(args, "-m", cfg.ModelPath)
+		if !sm.serverSupportsFlag(serverExe, "--models-dir") {
+			return nil, "", fmt.Errorf("installed llama-server does not support Router Mode (--models-dir). Please update llama.cpp backend in Releases")
 		}
+		args = append(args, "--models-dir", cfg.ModelsDir)
 	} else {
 		args = append(args, "-m", cfg.ModelPath)
-	}
 
-	// Vision Projector / Multimodal Encoder (--mmproj)
-	if strings.TrimSpace(cfg.MMProjPath) != "" {
-		if _, err := os.Stat(cfg.MMProjPath); err == nil {
-			args = append(args, "--mmproj", cfg.MMProjPath)
-			if isCPUOnly {
-				args = append(args, "--mmproj-device", "none")
+		// Vision Projector / Multimodal Encoder (--mmproj)
+		if strings.TrimSpace(cfg.MMProjPath) != "" {
+			if _, err := os.Stat(cfg.MMProjPath); err == nil {
+				args = append(args, "--mmproj", cfg.MMProjPath)
+				if isCPUOnly {
+					args = append(args, "--mmproj-device", "none")
+				}
 			}
 		}
-	}
 
-	// Speculative Decoding & Built-in MTP / External Draft Model (-md)
-	hasDraftModel := false
-	if strings.TrimSpace(cfg.DraftModelPath) != "" {
-		if _, err := os.Stat(cfg.DraftModelPath); err == nil {
-			hasDraftModel = true
-			args = append(args, "-md", cfg.DraftModelPath)
-			if isCPUOnly {
-				args = append(args, "--spec-draft-ngl", "0", "--spec-draft-device", "none")
-			} else if cfg.DraftGPULayers > 0 {
-				args = append(args, "--spec-draft-ngl", strconv.Itoa(cfg.DraftGPULayers))
+		// Speculative Decoding & Built-in MTP / External Draft Model (-md)
+		hasDraftModel := false
+		if strings.TrimSpace(cfg.DraftModelPath) != "" {
+			if _, err := os.Stat(cfg.DraftModelPath); err == nil {
+				hasDraftModel = true
+				args = append(args, "-md", cfg.DraftModelPath)
+				if isCPUOnly {
+					args = append(args, "--spec-draft-ngl", "0", "--spec-draft-device", "none")
+				} else if cfg.DraftGPULayers > 0 {
+					args = append(args, "--spec-draft-ngl", strconv.Itoa(cfg.DraftGPULayers))
+				}
 			}
 		}
-	}
-	if cfg.DraftSpecType != "" && cfg.DraftSpecType != "none" {
-		args = append(args, "--spec-type", cfg.DraftSpecType)
-	}
-	if (hasDraftModel || (cfg.DraftSpecType != "" && cfg.DraftSpecType != "none")) && cfg.DraftMaxTokens > 0 {
-		args = append(args, "--spec-draft-n-max", strconv.Itoa(cfg.DraftMaxTokens))
+		if cfg.DraftSpecType != "" && cfg.DraftSpecType != "none" {
+			args = append(args, "--spec-type", cfg.DraftSpecType)
+		}
+		if (hasDraftModel || (cfg.DraftSpecType != "" && cfg.DraftSpecType != "none")) && cfg.DraftMaxTokens > 0 {
+			args = append(args, "--spec-draft-n-max", strconv.Itoa(cfg.DraftMaxTokens))
+		}
 	}
 
 	if cfg.Threads > 0 {
@@ -899,7 +940,7 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 
 	// Reasoning & Thinking model arguments (DeepSeek-R1, QwQ, etc.)
 	// LoRA Adapters: Use --lora to avoid Windows drive-letter colon parsing bugs with --lora-scaled (FNAME:SCALE)
-	if len(cfg.LoraAdapters) > 0 {
+	if !cfg.RouterMode && len(cfg.LoraAdapters) > 0 {
 		var loraPaths []string
 		for _, la := range cfg.LoraAdapters {
 			if la.Enabled && strings.TrimSpace(la.Path) != "" {

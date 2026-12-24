@@ -835,11 +835,13 @@ async function loadModels() {
       routerSelect.innerHTML = "";
       models.forEach((m) => {
         const opt = document.createElement("option");
-        opt.value = m.name;
+        const cleanId = m.name.replace(/\s*\([^)]+\)$/, "").replace(/\.gguf$/i, "");
+        opt.value = cleanId;
         opt.textContent = `${m.name} [${m.quant}]`;
         routerSelect.appendChild(opt);
       });
       if (cur) routerSelect.value = cur;
+      void syncRouterModelsFromServer();
     }
 
     $$(".btn-del-model").forEach((b) => {
@@ -1154,10 +1156,37 @@ function updateLinkedModelsBadge() {
   updateVisionUI();
 }
 
+async function syncRouterModelsFromServer() {
+  if (!isServerRunning) return;
+  const routerCheck = document.querySelector<HTMLInputElement>("#cfg-router-mode");
+  if (!routerCheck || !routerCheck.checked) return;
+  const routerSelect = document.querySelector<HTMLSelectElement>("#chat-router-model-select");
+  if (!routerSelect) return;
+  try {
+    const ids = await LlamaService.getRouterModels();
+    if (ids && ids.length > 0) {
+      const cur = routerSelect.value;
+      routerSelect.innerHTML = "";
+      ids.forEach((id) => {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id;
+        routerSelect.appendChild(opt);
+      });
+      if (cur && ids.includes(cur)) routerSelect.value = cur;
+    }
+  } catch {
+    // Keep local fallback list
+  }
+}
+
 function updateRouterModeUI(enabled: boolean) {
   const routerWrap = document.querySelector<HTMLElement>("#chat-router-model-wrap");
   if (routerWrap) {
     routerWrap.style.display = enabled ? "flex" : "none";
+  }
+  if (enabled) {
+    void syncRouterModelsFromServer();
   }
 }
 
@@ -1799,6 +1828,9 @@ async function startServerHandler() {
 
   try {
     await LlamaService.startServer(cfg);
+    if (routerEnabled) {
+      setTimeout(() => { void syncRouterModelsFromServer(); }, 400);
+    }
     showToast(routerEnabled ? "llama-server started in Router Mode" : `llama-server started with model ${modelPath.split(/[/\\]/).pop()}`, "success", "Server Running");
   } catch (err: any) {
     showToast(`Launch error: ${err.message || err}`, "error", "Start Failed", 8000);

@@ -385,6 +385,10 @@ export const LlamaService = {
   getRecentLogs(): Promise<string[]> {
     return call("LlamaService.GetRecentLogs");
   },
+  /** GetRouterModels returns the exact model IDs served by llama-server /v1/models in Router Mode. */
+  getRouterModels(): Promise<string[]> {
+    return call("LlamaService.GetRouterModels");
+  },
   /** GetRuntimeLoraAdapters retrieves dynamically loaded LoRA adapters from llama-server. */
   getRuntimeLoraAdapters(): Promise<RuntimeLoraInfo[]> {
     return call("LlamaService.GetRuntimeLoraAdapters");

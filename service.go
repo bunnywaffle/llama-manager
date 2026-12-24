@@ -802,6 +802,11 @@ func (s *LlamaService) GetBackendCapabilities() BackendCapabilities {
 	return s.serverMgr.GetBackendCapabilities()
 }
 
+// GetRouterModels returns the exact model IDs served by llama-server /v1/models in Router Mode.
+func (s *LlamaService) GetRouterModels() ([]string, error) {
+	return s.serverMgr.GetRouterModels()
+}
+
 func migrateDirContents(srcDir, dstDir string) {
 	if srcDir == "" || dstDir == "" || srcDir == dstDir {
 		return
