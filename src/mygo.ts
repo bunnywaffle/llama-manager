@@ -421,6 +421,10 @@ export const LlamaService = {
   openFolderInExplorer(dir: string): Promise<void> {
     return call("LlamaService.OpenFolderInExplorer", dir);
   },
+  /** OpenURL opens an http/https URL in the user's default web browser. */
+  openURL(rawURL: string): Promise<void> {
+    return call("LlamaService.OpenURL", rawURL);
+  },
   /**
    * RepairBackend executes an automated repair action for reported issues,
    * resolving the target backend for the current OS (CUDA requested on macOS

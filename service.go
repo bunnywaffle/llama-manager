@@ -272,6 +272,22 @@ func (s *LlamaService) SaveSnippetDialog(defaultFilename, content string) (strin
 	return filePath, nil
 }
 
+// OpenURL opens an http/https URL in the user's default web browser.
+func (s *LlamaService) OpenURL(rawURL string) error {
+	u := strings.TrimSpace(rawURL)
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		return fmt.Errorf("invalid URL scheme: only http/https allowed")
+	}
+	switch runtime.GOOS {
+	case "windows":
+		return prepareCmd(exec.Command("rundll32", "url.dll,FileProtocolHandler", u)).Start()
+	case "darwin":
+		return prepareCmd(exec.Command("open", u)).Start()
+	default:
+		return prepareCmd(exec.Command("xdg-open", u)).Start()
+	}
+}
+
 // OpenFolderInExplorer opens the specified directory in the host OS's native file manager.
 func (s *LlamaService) OpenFolderInExplorer(dir string) error {
 	if dir == "" {

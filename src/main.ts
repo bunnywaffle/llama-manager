@@ -43,6 +43,7 @@ import {
   Paperclip,
   Eye,
   FileJson,
+  Globe,
 } from "lucide";
 import { marked } from "marked";
 import hljs from "highlight.js/lib/common";
@@ -131,6 +132,7 @@ function renderIcons(root?: ParentNode) {
       Paperclip,
       Eye,
       FileJson,
+      Globe,
     },
   });
 }
@@ -271,6 +273,38 @@ function renderMarkdown(raw: string): string {
 }
 
 let isStreamingMarkdownRender = false;
+const PREF_AUTOSTART_CHAT = "llama_pref_autostart_chat";
+const PREF_COLLAPSE_THINKING = "llama_pref_collapse_thinking";
+
+function isAutoStartChatEnabled(): boolean {
+  return localStorage.getItem(PREF_AUTOSTART_CHAT) === "true";
+}
+
+function isCollapseThinkingEnabled(): boolean {
+  return localStorage.getItem(PREF_COLLAPSE_THINKING) === "true";
+}
+
+function getEffectiveServerUrls() {
+  let host = (currentServerHost || document.querySelector<HTMLInputElement>("#cfg-host")?.value || "127.0.0.1").trim();
+  if (!host || host === "0.0.0.0") host = "127.0.0.1";
+  const port = currentServerPort || Number(document.querySelector<HTMLInputElement>("#cfg-port")?.value || document.querySelector<HTMLInputElement>("#quick-port")?.value || 8080);
+  const webui = `http://${host}:${port}`;
+  return {
+    webui,
+    base: `${webui}/v1`,
+    chat: `${webui}/v1/chat/completions`,
+  };
+}
+
+function updateEndpointURLs() {
+  const urls = getEffectiveServerUrls();
+  const webEl = document.querySelector<HTMLElement>("#url-webui");
+  const baseEl = document.querySelector<HTMLElement>("#url-api-base");
+  const chatEl = document.querySelector<HTMLElement>("#url-api-chat");
+  if (webEl) webEl.textContent = urls.webui;
+  if (baseEl) baseEl.textContent = urls.base;
+  if (chatEl) chatEl.textContent = urls.chat;
+}
 let isServerRunning = false;
 let currentServerHost = "127.0.0.1";
 let currentServerPort = 8080;
@@ -493,6 +527,14 @@ function setupTabs() {
       if (tabId === "updates") loadReleases();
       if (tabId === "models") loadModels();
       if (tabId === "settings") loadSettings();
+      if (tabId === "chat" && !isServerRunning && isAutoStartChatEnabled()) {
+        const routerCheck = document.querySelector<HTMLInputElement>("#cfg-router-mode");
+        const modelSel = document.querySelector<HTMLSelectElement>("#quick-model-select");
+        if ((routerCheck && routerCheck.checked) || (modelSel && modelSel.value)) {
+          showToast("Auto-starting llama-server for Playground...", "info", "Playground");
+          void startServerHandler();
+        }
+      }
 
       renderIcons();
     });
@@ -824,6 +866,12 @@ async function loadModels() {
         quickSelect.value = s.defaultModel;
       }
     } catch {}
+
+    const cfgModelSelect = document.querySelector<HTMLSelectElement>("#cfg-model-select");
+    if (cfgModelSelect) {
+      cfgModelSelect.innerHTML = quickSelect.innerHTML;
+      cfgModelSelect.value = quickSelect.value;
+    }
 
     if (quickSelect.value) {
       await loadConfigForModel(quickSelect.value);
@@ -1552,6 +1600,10 @@ async function handleAutoDetectConfig() {
 }
 
 async function loadConfigForModel(modelPath: string) {
+  const cfgModelSelect = document.querySelector<HTMLSelectElement>("#cfg-model-select");
+  if (cfgModelSelect && cfgModelSelect.value !== modelPath && Array.from(cfgModelSelect.options).some((o) => o.value === modelPath)) {
+    cfgModelSelect.value = modelPath;
+  }
   if (!modelPath) {
     updateConfigModelBadge("");
     return;
@@ -2741,6 +2793,73 @@ async function renderBackendManager() {
 }
 
 function setupSettings() {
+  const autoStartToggle = document.querySelector<HTMLInputElement>("#setting-autostart-chat");
+  if (autoStartToggle) {
+    autoStartToggle.checked = isAutoStartChatEnabled();
+    autoStartToggle.addEventListener("change", () => {
+      localStorage.setItem(PREF_AUTOSTART_CHAT, String(autoStartToggle.checked));
+    });
+  }
+  const collapseToggle = document.querySelector<HTMLInputElement>("#setting-collapse-thinking");
+  if (collapseToggle) {
+    collapseToggle.checked = isCollapseThinkingEnabled();
+    collapseToggle.addEventListener("change", () => {
+      localStorage.setItem(PREF_COLLAPSE_THINKING, String(collapseToggle.checked));
+    });
+  }
+
+  // Configuration tab model selector
+  const cfgModelSel = document.querySelector<HTMLSelectElement>("#cfg-model-select");
+  cfgModelSel?.addEventListener("change", async () => {
+    const val = cfgModelSel.value;
+    const quickSel = document.querySelector<HTMLSelectElement>("#quick-model-select");
+    if (quickSel) quickSel.value = val;
+    await loadConfigForModel(val);
+  });
+
+  // Open llama.cpp WebUI buttons
+  const openWebUI = async () => {
+    const urls = getEffectiveServerUrls();
+    try {
+      await LlamaService.openURL(urls.webui);
+    } catch (err: any) {
+      showToast(`Failed to open WebUI: ${err.message || err}`, "error");
+    }
+  };
+  document.querySelector("#btn-open-webui")?.addEventListener("click", openWebUI);
+  document.querySelector("#btn-chat-open-webui")?.addEventListener("click", openWebUI);
+
+  // Copy API URL chips
+  document.querySelectorAll<HTMLButtonElement>("[data-copy-url-kind]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const kind = btn.getAttribute("data-copy-url-kind");
+      const urls = getEffectiveServerUrls();
+      const targetUrl = kind === "webui" ? urls.webui : kind === "chat" ? urls.chat : urls.base;
+      try {
+        await navigator.clipboard.writeText(targetUrl);
+        btn.classList.add("copied");
+        showToast(`Copied ${targetUrl}`, "success", "URL Copied", 2000);
+        setTimeout(() => btn.classList.remove("copied"), 1400);
+      } catch (err: any) {
+        showToast(`Copy failed: ${err.message || err}`, "error");
+      }
+    });
+  });
+
+  document.querySelector("#btn-chat-copy-api")?.addEventListener("click", async () => {
+    const urls = getEffectiveServerUrls();
+    try {
+      await navigator.clipboard.writeText(urls.base);
+      showToast(`Copied ${urls.base}`, "success", "API URL Copied", 2000);
+    } catch (err: any) {
+      showToast(`Copy failed: ${err.message || err}`, "error");
+    }
+  });
+
+  document.querySelector("#cfg-host")?.addEventListener("input", updateEndpointURLs);
+  document.querySelector("#cfg-port")?.addEventListener("input", updateEndpointURLs);
+  document.querySelector("#quick-port")?.addEventListener("input", updateEndpointURLs);
+  updateEndpointURLs();
   // Browse Models Dir
   $("#btn-browse-models-dir")?.addEventListener("click", async () => {
     try {
@@ -3392,8 +3511,9 @@ function setupChat() {
         bubbleEl.innerHTML = "";
         details = document.createElement("details");
         details.className = "reasoning-accordion";
-        // Auto-open accordion during streaming or if there is no separate answer text yet
-        details.open = isStreaming || !parsed.answer;
+        // Respect "Collapse thinking by default" setting
+        const collapseDefault = isCollapseThinkingEnabled();
+        details.open = !collapseDefault && (isStreaming || !parsed.answer);
 
         const summary = document.createElement("summary");
         summary.className = "reasoning-summary";
@@ -3430,7 +3550,7 @@ function setupChat() {
             renderIcons();
           }
           if (!details.hasAttribute("data-user-toggled")) {
-            details.open = true;
+            details.open = !isCollapseThinkingEnabled();
           }
         } else {
           if (summaryText.textContent !== "Thought Process") {
@@ -3516,8 +3636,33 @@ function setupChat() {
       emptyDiv.innerHTML = `
         <div class="chat-empty-icon"><i data-lucide="sparkles"></i></div>
         <div class="chat-empty-title">Playground Ready</div>
-        <div class="chat-empty-desc">Send a prompt below to interact with your loaded model in real time. Branch conversations anytime with inline edit or regenerate.</div>
+        <div class="chat-empty-desc">Chat with your local model in real time. Edit or regenerate any turn to branch conversations.</div>
+        <div class="chat-prompt-starters">
+          <button type="button" class="prompt-starter-chip" data-prompt="Explain how attention works in transformers simply.">
+            Explain a concept<span>Transformers &amp; attention</span>
+          </button>
+          <button type="button" class="prompt-starter-chip" data-prompt="Write a clean, well-commented Python function to parse and validate JSON files.">
+            Write code<span>Python JSON validator</span>
+          </button>
+          <button type="button" class="prompt-starter-chip" data-prompt="Build a minimal, modern single-file HTML pomodoro timer with CSS and JS.">
+            Build an HTML app<span>Live previewable timer</span>
+          </button>
+          <button type="button" class="prompt-starter-chip" data-prompt="Summarize the key trade-offs between CPU-only, GPU-only, and MoE offloading for local LLMs.">
+            Compare trade-offs<span>Local LLM inference modes</span>
+          </button>
+        </div>
       `;
+      emptyDiv.querySelectorAll<HTMLButtonElement>(".prompt-starter-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const prompt = chip.getAttribute("data-prompt") || "";
+          if (prompt && input) {
+            input.value = prompt;
+            input.style.height = "auto";
+            input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+            input.focus();
+          }
+        });
+      });
       container.appendChild(emptyDiv);
       renderIcons();
       return;

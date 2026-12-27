@@ -208,6 +208,31 @@
                 </div>
               </div>
 
+              <!-- Server Endpoints & WebUI Bar -->
+              <div class="endpoints-bar" id="dash-endpoints-bar">
+                <div class="endpoints-list">
+                  <button type="button" class="endpoint-chip" data-copy-url-kind="webui" title="Copy llama.cpp WebUI URL">
+                    <span class="endpoint-label">WebUI</span>
+                    <code class="endpoint-url" id="url-webui">http://127.0.0.1:8080</code>
+                    <i data-lucide="copy"></i>
+                  </button>
+                  <button type="button" class="endpoint-chip" data-copy-url-kind="base" title="Copy OpenAI-compatible Base URL">
+                    <span class="endpoint-label">API</span>
+                    <code class="endpoint-url" id="url-api-base">http://127.0.0.1:8080/v1</code>
+                    <i data-lucide="copy"></i>
+                  </button>
+                  <button type="button" class="endpoint-chip" data-copy-url-kind="chat" title="Copy Chat Completions endpoint URL">
+                    <span class="endpoint-label">Chat</span>
+                    <code class="endpoint-url" id="url-api-chat">http://127.0.0.1:8080/v1/chat/completions</code>
+                    <i data-lucide="copy"></i>
+                  </button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm btn-open-webui" id="btn-open-webui" title="Open llama.cpp built-in WebUI in browser">
+                  <i data-lucide="globe"></i>
+                  <span>Open WebUI</span>
+                </button>
+              </div>
+
               <!-- Compact Linked Models Drawer (Vision & Drafter MTP) -->
               <details class="adv-accordion" style="margin-top: 12px;" id="details-linked-models">
                 <summary class="adv-summary" style="padding: 6px 12px; font-size: 12px; border-radius: var(--radius-sm); background: var(--bg-surface-elevated, rgba(255,255,255,0.03));">
@@ -470,6 +495,14 @@
                     <span id="config-model-badge-text">Default Config</span>
                   </span>
                 </div>
+              </div>
+
+              <div class="form-field">
+                <label class="form-label">Active Model Configuration</label>
+                <select class="form-select" id="cfg-model-select">
+                  <option value="">(No models found in models/ directory)</option>
+                </select>
+                <div class="surface-desc" style="margin-top: 4px;">Switch models here to view and edit each model's saved parameters.</div>
               </div>
 
               <div class="form-field">
@@ -984,6 +1017,13 @@
                         <i data-lucide="plus"></i>
                         <span>Persona</span>
                       </button>
+                      <button type="button" class="btn btn-secondary btn-sm btn-icon" id="btn-chat-copy-api" title="Copy OpenAI API Base URL">
+                        <i data-lucide="copy"></i>
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-chat-open-webui" title="Open llama.cpp WebUI in browser">
+                        <i data-lucide="globe"></i>
+                        <span>WebUI</span>
+                      </button>
                       <button class="btn btn-secondary btn-sm btn-icon" id="btn-clear-chat" title="Clear current session messages">
                         <i data-lucide="trash-2"></i>
                       </button>
@@ -1178,6 +1218,48 @@
                   <option value="">(Auto-select first available model)</option>
                 </select>
                 <div class="surface-desc" style="margin-top: 4px;">Model automatically pre-selected when the application opens.</div>
+              </div>
+            </div>
+
+            <!-- 2.5 Playground & Behavior -->
+            <div class="surface-card">
+              <div class="surface-header">
+                <div>
+                  <div class="surface-title"><i data-lucide="message-square"></i> Playground &amp; Behavior</div>
+                  <div class="surface-desc">Customize how the Playground starts and renders model responses.</div>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label class="toggle-card" for="setting-autostart-chat">
+                  <div class="toggle-info">
+                    <span class="toggle-title">
+                      <i data-lucide="play" style="width: 14px; height: 14px; color: var(--text-high);"></i>
+                      <span>Auto-start server when opening Playground</span>
+                    </span>
+                    <span class="toggle-desc">Automatically launch llama-server when you enter the Playground tab if it is currently stopped.</span>
+                  </div>
+                  <div class="switch">
+                    <input type="checkbox" id="setting-autostart-chat" />
+                    <span class="switch-slider"></span>
+                  </div>
+                </label>
+              </div>
+
+              <div class="form-field" style="margin-bottom: 0;">
+                <label class="toggle-card" for="setting-collapse-thinking">
+                  <div class="toggle-info">
+                    <span class="toggle-title">
+                      <i data-lucide="brain" style="width: 14px; height: 14px; color: var(--text-high);"></i>
+                      <span>Collapse thinking by default</span>
+                    </span>
+                    <span class="toggle-desc">Keep reasoning / &lt;think&gt; sections collapsed by default during and after generation.</span>
+                  </div>
+                  <div class="switch">
+                    <input type="checkbox" id="setting-collapse-thinking" />
+                    <span class="switch-slider"></span>
+                  </div>
+                </label>
               </div>
             </div>
 
