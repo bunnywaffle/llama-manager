@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llama-manager — Lightweight Desktop GUI for llama.cpp</title>
+  <meta name="description" content="A lightweight, fast desktop GUI and process manager for llama.cpp servers with Router Mode, MoE Cache & Streaming, built-in MTP, LoRA adapters, and a branching chat playground." />
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #12161c;
+      --surface-elevated: #171c24;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f5f8;
+      --text-muted: #9aa4b2;
+      --text-dim: #6e7785;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --ok: #10b981;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 13, 16, 0.82);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 88px 0 64px;
+      text-align: center;
+    }
+
+    .version-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+      margin-bottom: 24px;
+    }
+
+    .version-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 5vw, 3.4rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      max-width: 760px;
+      margin: 0 auto 18px;
+    }
+
+    .hero-sub {
+      font-size: 1.05rem;
+      color: var(--text-muted);
+      max-width: 580px;
+      margin: 0 auto 32px;
+      line-height: 1.65;
+    }
+
+    .cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 560;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: var(--text);
+      color: #0b0d10;
+    }
+
+    .btn-primary:hover {
+      background: #ffffff;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-elevated);
+    }
+
+    .hero-meta {
+      margin-top: 16px;
+      font-size: 12.5px;
+      color: var(--text-dim);
+      font-family: var(--mono);
+    }
+
+    /* Section */
+    section {
+      padding: 56px 0;
+    }
+
+    .section-head {
+      margin-bottom: 28px;
+    }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-size: 1.65rem;
+      letter-spacing: -0.025em;
+      font-weight: 650;
+    }
+
+    /* Features Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-elevated);
+    }
+
+    .card-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 620;
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    /* Downloads */
+    .downloads-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .dl-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .dl-card strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+
+    .dl-card span {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .dl-file {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-dim);
+      word-break: break-all;
+    }
+
+    /* Quick info strip */
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 0;
+      margin: 24px 0;
+    }
+
+    .spec-item strong {
+      display: block;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .spec-item span {
+      font-size: 12.5px;
+      color: var(--text-dim);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      margin-top: 32px;
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    @media (max-width: 820px) {
+      .features-grid,
+      .downloads-grid {
+        grid-template-columns: 1fr;
+      }
+      .spec-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hero {
+        padding: 64px 0 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+          </svg>
+        </span>
+        <span>llama-manager</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#downloads">Download</a>
+        <a href="https://github.com/bunnywaffle/llama-manager/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/bunnywaffle/llama-manager" target="_blank" rel="noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <a class="version-pill" href="https://github.com/bunnywaffle/llama-manager/releases/tag/v0.1.16" target="_blank" rel="noreferrer">
+          <span class="version-dot"></span>
+          <span>v0.1.16 · Latest Release</span>
+        </a>
+        <h1>Run local LLMs with zero CLI friction.</h1>
+        <p class="hero-sub">
+          A lightweight desktop GUI and process manager for <strong>llama.cpp</strong>.
+          Download backends, auto-tune GGUF models, load per-model LoRAs in Router Mode,
+          and chat in a fast branching playground.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/bunnywaffle/llama-manager/releases/download/v0.1.16/llama-manager-v0.1.16-windows-amd64-setup.exe">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download for Windows</span>
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/bunnywaffle/llama-manager" target="_blank" rel="noreferrer">
+            <span>View Source on GitHub</span>
+          </a>
+        </div>
+        <div class="hero-meta">Windows amd64 · Go + TypeScript · ~11 MB standalone</div>
+      </div>
+    </section>
+
+    <div class="container">
+      <div class="spec-strip">
+        <div class="spec-item">
+          <strong>Auto Backend Manager</strong>
+          <span>CUDA, Vulkan, CPU, Metal &amp; ROCm</span>
+        </div>
+        <div class="spec-item">
+          <strong>Router Mode + LoRAs</strong>
+          <span>Dynamic multi-model serving with presets</span>
+        </div>
+        <div class="spec-item">
+          <strong>MoE Cache &amp; MTP</strong>
+          <span>Dynamically detected from llama-server</span>
+        </div>
+        <div class="spec-item">
+          <strong>OpenAI Compatible</strong>
+          <span>1-click WebUI &amp; API URL copy</span>
+        </div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Capabilities</div>
+          <h2>Everything you need to manage llama.cpp locally.</h2>
+        </div>
+
+        <div class="features-grid">
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+            </div>
+            <h3>Router Mode with Per-Model LoRAs</h3>
+            <p>Serves your entire models directory via <code>--models-dir</code> and auto-generates <code>--models-preset</code> INI configs so LoRA adapters, vision projectors, context size, and GPU layers load automatically.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
+              </svg>
+            </div>
+            <h3>MoE Cache &amp; Built-In MTP</h3>
+            <p>Detects MoE and NextN/MTP layers inside GGUF metadata, probes your active <code>llama-server --help</code> flags dynamically, and surfaces only supported controls (<code>--cpu-moe</code>, <code>--moe-cache-mib</code>, <code>draft-mtp</code>).</p>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </div>
+            <h3>Modern Branching Playground</h3>
+            <p>Edit and branch any turn, continue in-place with native prefill, switch between built-in personas, collapse thinking blocks by default, and inspect code inside compact scrollable windows.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+            </div>
+            <h3>Sandboxed HTML / SVG Preview</h3>
+            <p>Preview generated HTML and SVG right inside the chat with 1 click. The isolated iframe automatically adapts its width and height to fit the generated output without leaking styles into the app.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </div>
+            <h3>Per-Model Config &amp; Auto-Detect</h3>
+            <p>Reads optimal context length, RoPE, sampling defaults, and reasoning flags directly from GGUF headers and saves individual configs alongside each model file.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </div>
+            <h3>GPU, CPU &amp; OOM Auto-Adapt</h3>
+            <p>Switch instantly between Only GPU, Only CPU (zero VRAM), and Hybrid modes. Automatically retries with <code>--no-kv-offload</code> if KV cache allocation runs out of VRAM.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Download</div>
+          <h2>Get llama-manager v0.1.16</h2>
+        </div>
+
+        <div class="downloads-grid">
+          <div class="dl-card">
+            <div>
+              <strong>Windows Installer</strong>
+              <span>Recommended for desktop shortcuts and easy updates.</span>
+            </div>
+            <div class="dl-file">llama-manager-v0.1.16-windows-amd64-setup.exe</div>
+            <a class="btn btn-primary" href="https://github.com/bunnywaffle/llama-manager/releases/download/v0.1.16/llama-manager-v0.1.16-windows-amd64-setup.exe">Download Setup (~4 MB)</a>
+          </div>
+
+          <div class="dl-card">
+            <div>
+              <strong>Portable Archive</strong>
+              <span>Extract anywhere and run with no installation step.</span>
+            </div>
+            <div class="dl-file">llama-manager-v0.1.16-windows-amd64.zip</div>
+            <a class="btn btn-secondary" href="https://github.com/bunnywaffle/llama-manager/releases/download/v0.1.16/llama-manager-v0.1.16-windows-amd64.zip">Download Zip</a>
+          </div>
+
+          <div class="dl-card">
+            <div>
+              <strong>Standalone Executable</strong>
+              <span>Single binary, lightweight and ready to launch.</span>
+            </div>
+            <div class="dl-file">llama-manager.exe</div>
+            <a class="btn btn-secondary" href="https://github.com/bunnywaffle/llama-manager/releases/download/v0.1.16/llama-manager.exe">Download EXE (~11 MB)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Built for the open local LLM ecosystem · llama-manager</span>
+      <div class="footer-links">
+        <a href="https://github.com/bunnywaffle/llama-manager" target="_blank" rel="noreferrer">Repository</a>
+        <a href="https://github.com/bunnywaffle/llama-manager/releases" target="_blank" rel="noreferrer">All Releases</a>
+        <a href="https://github.com/ggerganov/llama.cpp" target="_blank" rel="noreferrer">llama.cpp</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
