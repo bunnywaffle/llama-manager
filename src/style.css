@@ -1479,6 +1479,7 @@ table.data-table tr:hover td {
 .btn-code-copy,
 .btn-code-wrap,
 .btn-code-preview,
+.btn-code-expand,
 .btn-code-save {
   display: inline-flex;
   align-items: center;
@@ -1497,6 +1498,7 @@ table.data-table tr:hover td {
 .btn-code-copy:hover,
 .btn-code-wrap:hover,
 .btn-code-preview:hover,
+.btn-code-expand:hover,
 .btn-code-save:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-high);
@@ -1504,7 +1506,8 @@ table.data-table tr:hover td {
 }
 
 .btn-code-wrap.active,
-.btn-code-preview.active {
+.btn-code-preview.active,
+.btn-code-expand.active {
   color: var(--accent-primary, #38bdf8);
   border-color: rgba(56, 189, 248, 0.35);
   background: rgba(56, 189, 248, 0.08);
@@ -1518,6 +1521,7 @@ table.data-table tr:hover td {
 .btn-code-copy svg,
 .btn-code-wrap svg,
 .btn-code-preview svg,
+.btn-code-expand svg,
 .btn-code-save svg {
   width: 12px;
   height: 12px;
@@ -1530,7 +1534,11 @@ table.data-table tr:hover td {
   background: #0d1117 !important;
   border: none !important;
   border-radius: 0 !important;
+  max-height: 240px;
+  overflow-y: auto;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.5;
@@ -1550,6 +1558,26 @@ table.data-table tr:hover td {
   white-space: pre-wrap !important;
   word-break: break-word !important;
   overflow-wrap: anywhere !important;
+}
+
+/* Expanded code block (full height) */
+.code-block-container.code-expanded pre {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.code-block-container pre::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.code-block-container pre::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
+}
+
+.code-block-container pre::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* User toggled horizontal scroll (no line wrapping) */

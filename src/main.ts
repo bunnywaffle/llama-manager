@@ -44,6 +44,8 @@ import {
   Eye,
   FileJson,
   Globe,
+  Maximize2,
+  Minimize2,
 } from "lucide";
 import { marked } from "marked";
 import hljs from "highlight.js/lib/common";
@@ -133,6 +135,8 @@ function renderIcons(root?: ParentNode) {
       Eye,
       FileJson,
       Globe,
+      Maximize2,
+      Minimize2,
     },
   });
 }
@@ -251,7 +255,7 @@ marked.use({
         ? `<button type="button" class="btn-code-preview" title="Toggle live HTML preview"><i data-lucide="eye"></i><span>Preview</span></button>`
         : "";
 
-      return `<div class="code-block-container" data-lang="${displayLang}"><div class="code-block-header"><span class="code-block-lang">${displayLang}</span><div class="code-block-actions">${previewBtnHtml}<button type="button" class="btn-code-copy" title="Copy code snippet"><i data-lucide="copy"></i><span>Copy</span></button><button type="button" class="btn-code-wrap active" title="Toggle line wrapping"><i data-lucide="text-wrap"></i><span>Wrap</span></button><button type="button" class="btn-code-save" data-filename="${defaultFilename}" title="Save code to file"><i data-lucide="download"></i><span>Save</span></button></div></div><pre><code class="hljs ${language ? `language-${language}` : ""}">${highlighted}</code></pre></div>`;
+      return `<div class="code-block-container" data-lang="${displayLang}"><div class="code-block-header"><span class="code-block-lang">${displayLang}</span><div class="code-block-actions">${previewBtnHtml}<button type="button" class="btn-code-copy" title="Copy code snippet"><i data-lucide="copy"></i><span>Copy</span></button><button type="button" class="btn-code-expand" title="Expand code block"><i data-lucide="maximize-2"></i><span>Expand</span></button><button type="button" class="btn-code-wrap active" title="Toggle line wrapping"><i data-lucide="text-wrap"></i><span>Wrap</span></button><button type="button" class="btn-code-save" data-filename="${defaultFilename}" title="Save code to file"><i data-lucide="download"></i><span>Save</span></button></div></div><pre><code class="hljs ${language ? `language-${language}` : ""}">${highlighted}</code></pre></div>`;
     },
     html({ text }) {
       const trimmed = (text || "").trim();
@@ -3213,6 +3217,22 @@ function setupChat() {
       return;
     }
 
+    // 2.75 Toggle compact / expanded code block height
+    const expandBtn = target.closest<HTMLButtonElement>(".btn-code-expand");
+    if (expandBtn) {
+      const codeContainer = expandBtn.closest<HTMLElement>(".code-block-container");
+      if (codeContainer) {
+        const isExpanded = codeContainer.classList.toggle("code-expanded");
+        expandBtn.classList.toggle("active", isExpanded);
+        expandBtn.title = isExpanded ? "Collapse code block" : "Expand code block";
+        expandBtn.innerHTML = isExpanded
+          ? `<i data-lucide="minimize-2"></i><span>Collapse</span>`
+          : `<i data-lucide="maximize-2"></i><span>Expand</span>`;
+        renderIcons(expandBtn);
+      }
+      return;
+    }
+
     // 3. Toggle line wrapping
     const wrapBtn = target.closest<HTMLButtonElement>('.btn-code-wrap');
     if (wrapBtn) {
@@ -3985,6 +4005,11 @@ function setupChat() {
         renderBubbleContent(bubbleEl, text, true);
       } finally {
         isStreamingMarkdownRender = false;
+      }
+      // Keep the latest streamed lines visible inside the compact scrollable code window
+      const lastPre = bubbleEl.querySelector<HTMLElement>(".code-block-container:not(.code-expanded):not(.preview-active):last-of-type pre");
+      if (lastPre) {
+        lastPre.scrollTop = lastPre.scrollHeight;
       }
     }
     if (wasNearBottom) {
