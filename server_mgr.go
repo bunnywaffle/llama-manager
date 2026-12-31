@@ -470,6 +470,112 @@ type BackendCapabilities struct {
 	ReasoningPreserve bool `json:"reasoningPreserve"`
 }
 
+// generateRouterModelsPresetLocked builds a llama-server --models-preset INI file
+// from saved per-model .json configs so LoRA adapters (and mmproj / ctx-size / ngl) load in Router Mode.
+func (sm *ServerManager) generateRouterModelsPresetLocked(modelsDir string) (string, int, error) {
+	if strings.TrimSpace(modelsDir) == "" {
+		return "", 0, nil
+	}
+
+	var sections []string
+	sectionCount := 0
+
+	_ = filepath.WalkDir(modelsDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == "backends" || name == "bin" || strings.HasPrefix(name, ".") {
+				return filepath.SkipDir
+			}
+			if rel, relErr := filepath.Rel(modelsDir, p); relErr == nil && strings.Count(filepath.ToSlash(rel), "/") > 3 {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		lowName := strings.ToLower(d.Name())
+		if !strings.HasSuffix(lowName, ".gguf") || strings.Contains(lowName, "mmproj") {
+			return nil
+		}
+		info, statErr := os.Stat(p)
+		if statErr != nil || info.Size() < 1024*1024 {
+			return nil
+		}
+
+		primary, fallback := sm.getModelConfigFilePaths(p)
+		var raw []byte
+		if b, readErr := os.ReadFile(primary); readErr == nil {
+			raw = b
+		} else if b, readErr := os.ReadFile(fallback); readErr == nil {
+			raw = b
+		}
+		if len(raw) == 0 {
+			return nil
+		}
+
+		var mCfg ServerConfig
+		if jsonErr := json.Unmarshal(raw, &mCfg); jsonErr != nil {
+			return nil
+		}
+
+		var loraPaths []string
+		for _, la := range mCfg.LoraAdapters {
+			if la.Enabled && strings.TrimSpace(la.Path) != "" {
+				if _, err := os.Stat(la.Path); err == nil {
+					loraPaths = append(loraPaths, la.Path)
+				}
+			}
+		}
+
+		hasMMProj := false
+		if strings.TrimSpace(mCfg.MMProjPath) != "" {
+			if _, err := os.Stat(mCfg.MMProjPath); err == nil {
+				hasMMProj = true
+			}
+		}
+
+		// Only emit preset sections for models that actually have LoRAs or mmproj configured
+		if len(loraPaths) == 0 && !hasMMProj {
+			return nil
+		}
+
+		modelID := strings.TrimSuffix(d.Name(), filepath.Ext(d.Name()))
+		var lines []string
+		lines = append(lines, fmt.Sprintf("[%s]", modelID))
+		lines = append(lines, fmt.Sprintf("model = %s", p))
+		if len(loraPaths) > 0 {
+			// Use lora (not lora-scaled) to avoid Windows drive-letter colon parsing errors
+			lines = append(lines, fmt.Sprintf("lora = %s", strings.Join(loraPaths, ",")))
+		}
+		if hasMMProj {
+			lines = append(lines, fmt.Sprintf("mmproj = %s", mCfg.MMProjPath))
+		}
+		if mCfg.ContextSize > 0 {
+			lines = append(lines, fmt.Sprintf("ctx-size = %d", mCfg.ContextSize))
+		}
+		if mCfg.ExecutionMode == "cpu" {
+			lines = append(lines, "n-gpu-layers = 0")
+		} else if mCfg.GPULayers > 0 {
+			lines = append(lines, fmt.Sprintf("n-gpu-layers = %d", mCfg.GPULayers))
+		}
+		sections = append(sections, strings.Join(lines, "\n"))
+		sectionCount++
+		return nil
+	})
+
+	if sectionCount == 0 {
+		return "", 0, nil
+	}
+
+	presetPath := filepath.Join(sm.appDataDir, "router-models-preset.ini")
+	content := strings.Join(sections, "\n\n") + "\n"
+	if err := os.WriteFile(presetPath, []byte(content), 0644); err != nil {
+		return "", 0, err
+	}
+	return presetPath, sectionCount, nil
+}
+
 // GetRouterModels queries the running llama-server /v1/models endpoint to get exact model IDs in Router Mode.
 func (sm *ServerManager) GetRouterModels() ([]string, error) {
 	sm.mu.Lock()
@@ -768,6 +874,12 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 			return nil, "", fmt.Errorf("installed llama-server does not support Router Mode (--models-dir). Please update llama.cpp backend in Releases")
 		}
 		args = append(args, "--models-dir", cfg.ModelsDir)
+		if sm.serverSupportsFlag(serverExe, "--models-preset") {
+			if presetPath, presetCount, pErr := sm.generateRouterModelsPresetLocked(cfg.ModelsDir); pErr == nil && presetPath != "" && presetCount > 0 {
+				args = append(args, "--models-preset", presetPath)
+				sm.addLogLocked(fmt.Sprintf("[Router] Applied per-model preset for %d model(s) (LoRAs / mmproj / params): %s", presetCount, presetPath))
+			}
+		}
 	} else {
 		args = append(args, "-m", cfg.ModelPath)
 
