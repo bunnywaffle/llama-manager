@@ -163,10 +163,23 @@ interface MenuItem {
  */
 export function initNativeContextMenu() {
   window.addEventListener('contextmenu', (e: MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    const isEditableInput =
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) &&
+      !(target as HTMLInputElement | HTMLTextAreaElement).readOnly &&
+      !(target as HTMLInputElement | HTMLTextAreaElement).disabled;
+
+    // Allow the native browser/OS context menu on editable inputs so right-click
+    // spellcheck suggestions and dictionary actions work seamlessly.
+    if (isEditableInput && (target as HTMLElement).spellcheck !== false) {
+      dismissContextMenu();
+      return;
+    }
+
     e.preventDefault();
     dismissContextMenu();
 
-    const target = e.target as HTMLElement | null;
     const selection = window.getSelection();
     const selectedText = selection ? selection.toString() : '';
 

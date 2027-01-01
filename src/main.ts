@@ -279,6 +279,97 @@ function renderMarkdown(raw: string): string {
 let isStreamingMarkdownRender = false;
 const PREF_AUTOSTART_CHAT = "llama_pref_autostart_chat";
 const PREF_COLLAPSE_THINKING = "llama_pref_collapse_thinking";
+const PREF_APP_THEME = "llama_app_theme";
+const PREF_APP_MODE = "llama_app_mode";
+
+function applyAppTheme(theme: string) {
+  const valid = ["obsidian", "midnight", "nord", "emerald", "solarized", "paper"];
+  const chosen = valid.includes(theme) ? theme : "obsidian";
+  document.documentElement.setAttribute("data-theme", chosen);
+  localStorage.setItem(PREF_APP_THEME, chosen);
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-theme-choice") === chosen);
+  });
+}
+
+function applyAppMode(mode: "manager" | "chat") {
+  const shell = document.querySelector<HTMLElement>(".app-shell");
+  if (!shell) return;
+  const isChat = mode === "chat";
+  shell.classList.toggle("chat-mode", isChat);
+  localStorage.setItem(PREF_APP_MODE, mode);
+  document.querySelectorAll<HTMLButtonElement>("[data-app-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-app-mode") === mode);
+  });
+  if (isChat) {
+    const chatNav = document.querySelector<HTMLElement>('.nav-link[data-tab="chat"]');
+    if (chatNav && !chatNav.classList.contains("active")) {
+      chatNav.click();
+    }
+    const pageTitle = document.querySelector<HTMLElement>("#page-title");
+    if (pageTitle) pageTitle.textContent = "Chat Mode";
+  } else {
+    const activeNav = document.querySelector<HTMLElement>(".nav-link.active");
+    const tabId = activeNav?.getAttribute("data-tab") || "dashboard";
+    const titles: Record<string, string> = {
+      dashboard: "Overview",
+      models: "Models",
+      config: "Configuration",
+      logs: "Console Logs",
+      chat: "Playground",
+      updates: "Releases",
+      settings: "Settings",
+    };
+    const pageTitle = document.querySelector<HTMLElement>("#page-title");
+    if (pageTitle) pageTitle.textContent = titles[tabId] || "llama.cpp";
+  }
+}
+
+const COMMON_TYPOS: Record<string, string> = {
+  teh: "the", adn: "and", recieve: "receive", recieved: "received", seperate: "separate",
+  definately: "definitely", definitly: "definitely", wich: "which", thier: "their",
+  acheive: "achieve", beleive: "believe", occured: "occurred", untill: "until",
+  becuase: "because", wierd: "weird", tommorow: "tomorrow", grammer: "grammar",
+  enviroment: "environment", goverment: "government", independant: "independent",
+  knowlege: "knowledge", necesary: "necessary", persue: "pursue", posible: "possible",
+  refered: "referred", succesful: "successful", suprise: "surprise", truely: "truly",
+  writting: "writing", genrate: "generate", genratation: "generation", genrating: "generating",
+  rrouter: "router", toogle: "toggle", expaned: "expanded", clikc: "click",
+  clik: "click", rigth: "right", shoudl: "should", woudl: "would", coudl: "could",
+  exectly: "exactly", esextly: "exactly", optmised: "optimized", chnage: "change",
+  configration: "configuration", playgorund: "playground", moden: "modern",
+  asthetic: "aesthetic", surver: "server", entier: "entire", auppoer: "support",
+  dont: "don't", cant: "can't", wont: "won't", didnt: "didn't", doesnt: "doesn't",
+  wasnt: "wasn't", isnt: "isn't", arent: "aren't", shouldnt: "shouldn't",
+  wouldnt: "wouldn't", couldnt: "couldn't", havent: "haven't", hasnt: "hasn't",
+  im: "I'm", ive: "I've", youre: "you're", theyre: "they're", doesntt: "doesn't",
+  alot: "a lot", tehre: "there", hte: "the", waht: "what", taht: "that",
+  whit: "with", wiht: "with", fro: "for", fomr: "from",
+  abotu: "about", accross: "across", begining: "beginning", calender: "calendar",
+  commitee: "committee", concious: "conscious", embarass: "embarrass",
+  existance: "existence", foregin: "foreign", freind: "friend", greatful: "grateful",
+  guarentee: "guarantee", harras: "harass", imediately: "immediately",
+  judgement: "judgment", liason: "liaison", maintainance: "maintenance",
+  noticable: "noticeable", occassion: "occasion", paralell: "parallel",
+  playwrigth: "playwright", publically: "publicly", reccomend: "recommend",
+  relevent: "relevant", rythm: "rhythm", scedule: "schedule",
+  similiar: "similar", strenght: "strength", tempurature: "temperature",
+  usefull: "useful", wheter: "whether",
+};
+
+function fixCommonSpelling(text: string): { fixed: string; count: number } {
+  let count = 0;
+  const fixed = text.replace(/\b([A-Za-z]+)\b/g, (word) => {
+    const lower = word.toLowerCase();
+    const replacement = COMMON_TYPOS[lower];
+    if (!replacement || replacement === lower) return word;
+    count++;
+    if (word === word.toUpperCase() && word.length > 1) return replacement.toUpperCase();
+    if (word[0] === word[0]!.toUpperCase()) return replacement[0]!.toUpperCase() + replacement.slice(1);
+    return replacement;
+  });
+  return { fixed, count };
+}
 
 function isAutoStartChatEnabled(): boolean {
   return localStorage.getItem(PREF_AUTOSTART_CHAT) === "true";
@@ -526,7 +617,8 @@ function setupTabs() {
         updates: "Releases",
         settings: "Settings",
       };
-      $("#page-title").textContent = titles[tabId] || "llama.cpp";
+      const inChatMode = document.querySelector(".app-shell")?.classList.contains("chat-mode");
+      $("#page-title").textContent = inChatMode ? "Chat Mode" : (titles[tabId] || "llama.cpp");
 
       if (tabId === "updates") loadReleases();
       if (tabId === "models") loadModels();
@@ -2864,6 +2956,43 @@ function setupSettings() {
   document.querySelector("#cfg-port")?.addEventListener("input", updateEndpointURLs);
   document.querySelector("#quick-port")?.addEventListener("input", updateEndpointURLs);
   updateEndpointURLs();
+
+  // Theme selector
+  const savedTheme = localStorage.getItem(PREF_APP_THEME) || "obsidian";
+  applyAppTheme(savedTheme);
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const choice = btn.getAttribute("data-theme-choice") || "obsidian";
+      applyAppTheme(choice);
+    });
+  });
+
+  // Manager / Chat Mode switcher
+  document.querySelector("#btn-mode-manager")?.addEventListener("click", () => applyAppMode("manager"));
+  document.querySelector("#btn-mode-chat")?.addEventListener("click", () => applyAppMode("chat"));
+  const savedMode = localStorage.getItem(PREF_APP_MODE) === "chat" ? "chat" : "manager";
+  applyAppMode(savedMode);
+
+  // Quick Spell Fix button in Playground composer
+  const spellFixBtn = document.querySelector<HTMLButtonElement>("#btn-chat-spellfix");
+  spellFixBtn?.addEventListener("click", () => {
+    const chatInput = document.querySelector<HTMLTextAreaElement>("#chat-input");
+    if (!chatInput) return;
+    const raw = chatInput.value;
+    if (!raw.trim()) {
+      showToast("Type a message first to check spelling.", "info");
+      return;
+    }
+    const { fixed, count } = fixCommonSpelling(raw);
+    if (count > 0) {
+      chatInput.value = fixed;
+      chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+      showToast(`Fixed ${count} spelling ${count === 1 ? "mistake" : "mistakes"}. Right-click any red-underlined word for dictionary suggestions.`, "success", "Spelling Fixed");
+    } else {
+      showToast("No common typos found. Right-click any red-underlined word for dictionary suggestions.", "info", "Spell Check");
+    }
+    chatInput.focus();
+  });
   // Browse Models Dir
   $("#btn-browse-models-dir")?.addEventListener("click", async () => {
     try {
@@ -3859,6 +3988,7 @@ function setupChat() {
 
     const textarea = document.createElement("textarea");
     textarea.className = "inline-edit-textarea";
+    textarea.spellcheck = true;
     textarea.value = node.content;
 
     const autoResize = () => {

@@ -76,6 +76,16 @@
         <header class="app-topbar">
           <h1 class="topbar-title" id="page-title">Overview</h1>
           <div class="topbar-controls">
+            <div class="app-mode-switcher" role="group" aria-label="Application mode">
+              <button type="button" class="app-mode-btn active" id="btn-mode-manager" data-app-mode="manager" title="Full server management dashboard">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Manager</span>
+              </button>
+              <button type="button" class="app-mode-btn" id="btn-mode-chat" data-app-mode="chat" title="Distraction-free full-screen chat">
+                <i data-lucide="message-square"></i>
+                <span>Chat</span>
+              </button>
+            </div>
             <div class="status-indicator" id="server-status-pill">
               <span class="indicator-dot"></span>
               <span id="server-status-text">Stopped</span>
@@ -1055,7 +1065,10 @@
                     <button type="button" class="chat-attach-btn" id="btn-chat-attach-image" title="Attach Image" aria-label="Attach image">
                       <i data-lucide="image"></i>
                     </button>
-                    <textarea class="chat-input-textarea" id="chat-input" placeholder="Send a message to your model... (Enter to send, Shift+Enter for newline)" rows="1"></textarea>
+                    <textarea class="chat-input-textarea" id="chat-input" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="Send a message to your model... (Right-click underlined words for spelling suggestions)" rows="1"></textarea>
+                    <button type="button" class="chat-attach-btn" id="btn-chat-spellfix" title="Quick-fix common spelling mistakes" aria-label="Fix spelling">
+                      <i data-lucide="sparkles"></i>
+                    </button>
                     <button type="submit" class="chat-send-btn" id="btn-chat-send" title="Send message">
                       <i data-lucide="send"></i>
                     </button>
@@ -1260,6 +1273,43 @@
                     <span class="switch-slider"></span>
                   </div>
                 </label>
+              </div>
+            </div>
+
+            <!-- 2.75 Appearance & Themes -->
+            <div class="surface-card">
+              <div class="surface-header">
+                <div>
+                  <div class="surface-title"><i data-lucide="sparkles"></i> Appearance &amp; Themes</div>
+                  <div class="surface-desc">Pick a color theme for Manager Mode and Chat Mode.</div>
+                </div>
+              </div>
+
+              <div class="theme-grid" id="settings-theme-grid">
+                <button type="button" class="theme-option-btn active" data-theme-choice="obsidian">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #09090b 55%, #38bdf8 55%);"></span>
+                  <span class="theme-option-label"><strong>Obsidian</strong><span>Neutral dark</span></span>
+                </button>
+                <button type="button" class="theme-option-btn" data-theme-choice="midnight">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #0b1020 55%, #38bdf8 55%);"></span>
+                  <span class="theme-option-label"><strong>Midnight</strong><span>Deep navy</span></span>
+                </button>
+                <button type="button" class="theme-option-btn" data-theme-choice="nord">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #242933 55%, #88c0d0 55%);"></span>
+                  <span class="theme-option-label"><strong>Nord</strong><span>Arctic slate</span></span>
+                </button>
+                <button type="button" class="theme-option-btn" data-theme-choice="emerald">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #080d0b 55%, #10b981 55%);"></span>
+                  <span class="theme-option-label"><strong>Emerald</strong><span>Dark forest</span></span>
+                </button>
+                <button type="button" class="theme-option-btn" data-theme-choice="solarized">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #00212b 55%, #2aa198 55%);"></span>
+                  <span class="theme-option-label"><strong>Solarized</strong><span>Low-contrast</span></span>
+                </button>
+                <button type="button" class="theme-option-btn" data-theme-choice="paper">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #f6f7f9 55%, #0284c7 55%); border-color: rgba(15,23,42,0.2);"></span>
+                  <span class="theme-option-label"><strong>Paper</strong><span>Crisp light</span></span>
+                </button>
               </div>
             </div>
 
