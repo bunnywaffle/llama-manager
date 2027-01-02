@@ -283,7 +283,7 @@ const PREF_APP_THEME = "llama_app_theme";
 const PREF_APP_MODE = "llama_app_mode";
 
 function applyAppTheme(theme: string) {
-  const valid = ["obsidian", "midnight", "nord", "emerald", "solarized", "paper"];
+  const valid = ["obsidian", "midnight", "nord", "emerald", "solarized", "paper", "amoled", "gray", "chatgpt", "claude"];
   const chosen = valid.includes(theme) ? theme : "obsidian";
   document.documentElement.setAttribute("data-theme", chosen);
   localStorage.setItem(PREF_APP_THEME, chosen);

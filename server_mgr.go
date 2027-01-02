@@ -433,10 +433,68 @@ func (sm *ServerManager) SaveConfig(cfg ServerConfig) {
 	sm.mu.Unlock()
 }
 
-// serverSupportsFlag checks (with caching) whether the installed llama-server binary supports a given CLI flag.
-func (sm *ServerManager) serverSupportsFlag(serverExe string, flag string) bool {
-	if serverExe == "" || flag == "" {
-		return false
+// buildServerEnv returns an environment with binDir (and resolved symlink / driver dirs)
+// prepended to PATH, LD_LIBRARY_PATH (Linux), and DYLD_LIBRARY_PATH (macOS).
+func buildServerEnv(binDir string) []string {
+	var searchDirs []string
+	searchDirs = append(searchDirs, binDir)
+	if realBinDir, err := filepath.EvalSymlinks(binDir); err == nil && realBinDir != "" && realBinDir != binDir {
+		searchDirs = append(searchDirs, realBinDir)
+	}
+
+	if runtime.GOOS == "linux" {
+		linuxDriverPaths := []string{
+			"/usr/local/cuda/lib64",
+			"/usr/lib/wsl/lib",
+			"/usr/lib/x86_64-linux-gnu",
+			"/usr/lib/aarch64-linux-gnu",
+			"/opt/rocm/lib",
+		}
+		for _, p := range linuxDriverPaths {
+			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+				searchDirs = append(searchDirs, p)
+			}
+		}
+	}
+
+	env := os.Environ()
+	sep := string(os.PathListSeparator)
+	searchPrefix := strings.Join(searchDirs, sep)
+
+	pathUpdated := false
+	ldUpdated := false
+	dyldUpdated := false
+
+	for i, e := range env {
+		upper := strings.ToUpper(e)
+		if strings.HasPrefix(upper, "PATH=") {
+			env[i] = fmt.Sprintf("PATH=%s%s%s", searchPrefix, sep, e[5:])
+			pathUpdated = true
+		} else if strings.HasPrefix(upper, "LD_LIBRARY_PATH=") {
+			env[i] = fmt.Sprintf("LD_LIBRARY_PATH=%s%s%s", searchPrefix, sep, e[16:])
+			ldUpdated = true
+		} else if strings.HasPrefix(upper, "DYLD_LIBRARY_PATH=") {
+			env[i] = fmt.Sprintf("DYLD_LIBRARY_PATH=%s%s%s", searchPrefix, sep, e[18:])
+			dyldUpdated = true
+		}
+	}
+	if !pathUpdated {
+		env = append(env, fmt.Sprintf("PATH=%s", searchPrefix))
+	}
+	if !ldUpdated {
+		env = append(env, fmt.Sprintf("LD_LIBRARY_PATH=%s", searchPrefix))
+	}
+	if !dyldUpdated {
+		env = append(env, fmt.Sprintf("DYLD_LIBRARY_PATH=%s", searchPrefix))
+	}
+	env = append(env, fmt.Sprintf("DYLD_FALLBACK_LIBRARY_PATH=%s", searchPrefix))
+	return env
+}
+
+// serverHelpText returns cached `llama-server --help` output using proper OS library paths.
+func (sm *ServerManager) serverHelpText(serverExe string) string {
+	if serverExe == "" {
+		return ""
 	}
 	sm.helpFlagsMu.Lock()
 	if sm.helpFlagsCache == nil {
@@ -446,17 +504,29 @@ func (sm *ServerManager) serverSupportsFlag(serverExe string, flag string) bool 
 	sm.helpFlagsMu.Unlock()
 
 	if !cached {
+		binDir := filepath.Dir(serverExe)
 		cmd := prepareCmd(exec.Command(serverExe, "--help"))
-		cmd.Dir = filepath.Dir(serverExe)
+		cmd.Dir = binDir
+		cmd.Env = buildServerEnv(binDir)
 		out, _ := cmd.CombinedOutput()
-		helpText = string(out)
-		if helpText != "" {
+		text := string(out)
+		// Only cache if we got real help output (not a transient shared-library loader error)
+		if strings.Contains(text, "--host") || strings.Contains(text, "--port") || strings.Contains(text, "usage:") {
+			helpText = text
 			sm.helpFlagsMu.Lock()
 			sm.helpFlagsCache[serverExe] = helpText
 			sm.helpFlagsMu.Unlock()
 		}
 	}
-	return strings.Contains(helpText, flag)
+	return helpText
+}
+
+// serverSupportsFlag checks (with caching) whether the installed llama-server binary supports a given CLI flag.
+func (sm *ServerManager) serverSupportsFlag(serverExe string, flag string) bool {
+	if serverExe == "" || flag == "" {
+		return false
+	}
+	return strings.Contains(sm.serverHelpText(serverExe), flag)
 }
 
 // BackendCapabilities reports which optional/recent CLI flags the active llama-server binary supports.
@@ -870,7 +940,10 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	}
 
 	if cfg.RouterMode {
-		if !sm.serverSupportsFlag(serverExe, "--models-dir") {
+		helpText := sm.serverHelpText(serverExe)
+		// Only block Router Mode if --help succeeded and explicitly lacks --models-dir;
+		// if --help couldn't be parsed on a platform, pass --models-dir and let llama-server report directly.
+		if helpText != "" && !strings.Contains(helpText, "--models-dir") {
 			return nil, "", fmt.Errorf("installed llama-server does not support Router Mode (--models-dir). Please update llama.cpp backend in Releases")
 		}
 		args = append(args, "--models-dir", cfg.ModelsDir)
@@ -987,17 +1060,13 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 			if sm.serverSupportsFlag(serverExe, "--cpu-moe") {
 				args = append(args, "--cpu-moe")
 			} else {
-				sm.mu.Lock()
 				sm.addLogLocked("[Warning] Installed llama-server does not support --cpu-moe; update llama.cpp backend in Releases to use MoE streaming/offloading.")
-				sm.mu.Unlock()
 			}
 		} else if moeMode == "n-cpu-moe" && cfg.MoeCpuLayers > 0 {
 			if sm.serverSupportsFlag(serverExe, "--n-cpu-moe") {
 				args = append(args, "--n-cpu-moe", strconv.Itoa(cfg.MoeCpuLayers))
 			} else {
-				sm.mu.Lock()
 				sm.addLogLocked("[Warning] Installed llama-server does not support --n-cpu-moe; update llama.cpp backend in Releases to use MoE streaming/offloading.")
-				sm.mu.Unlock()
 			}
 		}
 		if cfg.MoeCacheMiB > 0 && sm.serverSupportsFlag(serverExe, "--moe-cache-mib") {
@@ -1082,60 +1151,7 @@ func (sm *ServerManager) startProcess(cfg ServerConfig) (chan error, string, err
 	cmd := prepareCmd(exec.Command(serverExe, args...))
 	cmd.Dir = sm.binDir
 
-	// Prepend binDir and resolved real directory to PATH, LD_LIBRARY_PATH (Linux), and DYLD_LIBRARY_PATH (macOS)
-	var searchDirs []string
-	searchDirs = append(searchDirs, sm.binDir)
-	if realBinDir, err := filepath.EvalSymlinks(sm.binDir); err == nil && realBinDir != "" && realBinDir != sm.binDir {
-		searchDirs = append(searchDirs, realBinDir)
-	}
-
-	if runtime.GOOS == "linux" {
-		linuxDriverPaths := []string{
-			"/usr/local/cuda/lib64",
-			"/usr/lib/wsl/lib",
-			"/usr/lib/x86_64-linux-gnu",
-			"/usr/lib/aarch64-linux-gnu",
-			"/opt/rocm/lib",
-		}
-		for _, p := range linuxDriverPaths {
-			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
-				searchDirs = append(searchDirs, p)
-			}
-		}
-	}
-
-	env := os.Environ()
-	sep := string(os.PathListSeparator)
-	searchPrefix := strings.Join(searchDirs, sep)
-
-	pathUpdated := false
-	ldUpdated := false
-	dyldUpdated := false
-
-	for i, e := range env {
-		upper := strings.ToUpper(e)
-		if strings.HasPrefix(upper, "PATH=") {
-			env[i] = fmt.Sprintf("PATH=%s%s%s", searchPrefix, sep, e[5:])
-			pathUpdated = true
-		} else if strings.HasPrefix(upper, "LD_LIBRARY_PATH=") {
-			env[i] = fmt.Sprintf("LD_LIBRARY_PATH=%s%s%s", searchPrefix, sep, e[16:])
-			ldUpdated = true
-		} else if strings.HasPrefix(upper, "DYLD_LIBRARY_PATH=") {
-			env[i] = fmt.Sprintf("DYLD_LIBRARY_PATH=%s%s%s", searchPrefix, sep, e[18:])
-			dyldUpdated = true
-		}
-	}
-	if !pathUpdated {
-		env = append(env, fmt.Sprintf("PATH=%s", searchPrefix))
-	}
-	if !ldUpdated {
-		env = append(env, fmt.Sprintf("LD_LIBRARY_PATH=%s", searchPrefix))
-	}
-	if !dyldUpdated {
-		env = append(env, fmt.Sprintf("DYLD_LIBRARY_PATH=%s", searchPrefix))
-	}
-	env = append(env, fmt.Sprintf("DYLD_FALLBACK_LIBRARY_PATH=%s", searchPrefix))
-	cmd.Env = env
+	cmd.Env = buildServerEnv(sm.binDir)
 
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {

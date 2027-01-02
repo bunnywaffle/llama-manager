@@ -3503,3 +3503,80 @@ html[data-theme="paper"] .chat-input-wrapper {
   text-decoration: wavy underline #ef4444;
   text-decoration-thickness: 1.5px;
 }
+
+
+html[data-theme="amoled"] {
+  --bg-canvas: #000000;
+  --bg-sidebar: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-surface-hover: #121212;
+  --bg-surface-active: #1a1a1a;
+  --bg-input: #050505;
+  --bg-elevated: #0f0f0f;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-hover: rgba(255, 255, 255, 0.24);
+  --border-focus: rgba(255, 255, 255, 0.42);
+  --text-high: #ffffff;
+  --text-medium: #b3b3b3;
+  --text-low: #7a7a7a;
+  --text-faint: #525252;
+  --accent-primary: #38bdf8;
+}
+
+html[data-theme="gray"] {
+  --bg-canvas: #1f2125;
+  --bg-sidebar: #1b1d21;
+  --bg-surface: #272a30;
+  --bg-surface-hover: #2f333a;
+  --bg-surface-active: #373b43;
+  --bg-input: #22252b;
+  --bg-elevated: #2d3138;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.2);
+  --border-focus: rgba(255, 255, 255, 0.35);
+  --text-high: #f3f4f6;
+  --text-medium: #b8bec8;
+  --text-low: #87909e;
+  --text-faint: #636b78;
+  --accent-primary: #93c5fd;
+}
+
+html[data-theme="chatgpt"] {
+  --bg-canvas: #212121;
+  --bg-sidebar: #171717;
+  --bg-surface: #262626;
+  --bg-surface-hover: #2f2f2f;
+  --bg-surface-active: #383838;
+  --bg-input: #2f2f2f;
+  --bg-elevated: #2f2f2f;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.2);
+  --border-focus: rgba(16, 163, 127, 0.65);
+  --text-high: #ececec;
+  --text-medium: #b4b4b4;
+  --text-low: #8e8e8e;
+  --text-faint: #676767;
+  --accent-primary: #10a37f;
+}
+
+html[data-theme="claude"] {
+  --bg-canvas: #262624;
+  --bg-sidebar: #1f1e1b;
+  --bg-surface: #2c2b27;
+  --bg-surface-hover: #34332e;
+  --bg-surface-active: #3d3b35;
+  --bg-input: #201f1c;
+  --bg-elevated: #32302b;
+  --border-subtle: rgba(244, 238, 224, 0.08);
+  --border-default: rgba(244, 238, 224, 0.14);
+  --border-hover: rgba(244, 238, 224, 0.24);
+  --border-focus: rgba(217, 119, 87, 0.65);
+  --text-high: #f2eee6;
+  --text-medium: #c5bfb2;
+  --text-low: #948e82;
+  --text-faint: #6a655b;
+  --accent-primary: #d97757;
+}
